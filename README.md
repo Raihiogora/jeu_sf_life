@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **v0.1** — Prototype de carte hexagonale interactive dans le navigateur.
+> **v0.2** — Carte hexagonale interactive avec construction, production et sauvegarde locale.
 
 ## Vision
 
@@ -22,6 +22,7 @@ Le jeu associe :
 - [Architecture technique](docs/architecture.md)
 - [Génération procédurale](docs/generation.md)
 - [Feuille de route](docs/roadmap.md)
+- [Colonie v0.2](docs/colonie.md)
 
 ## Principes
 
@@ -33,7 +34,7 @@ Le jeu associe :
 
 ## Lancer le prototype
 
-Prérequis : Node.js 22 (22.12 ou supérieur) ou Node.js 24 et versions suivantes, npm et un navigateur avec WebGL.
+Prérequis : Node.js 22 (22.12 ou supérieur) ou Node.js 24 et versions suivantes, npm et un navigateur avec WebGL et IndexedDB.
 
 ```sh
 git clone https://github.com/Raihiogora/jeu_sf_life.git
@@ -49,6 +50,12 @@ Ouvrir l’adresse indiquée par Vite, généralement `http://localhost:5173`.
 - **Sélectionner** : cliquer ou toucher une case. Au clavier, appuyer sur Entrée pour sélectionner la case au centre.
 - **Recentrer** : revenir à l’origine et au zoom initial.
 
+## Construire un extracteur
+
+Sélectionner une case **Roche** et utiliser le bouton **Construire** dans le panneau **Colonie**. Pour un premier essai, la case `(q = -5, r = -4)` se trouve au nord-ouest du centre. Réduire le zoom si nécessaire.
+
+Le stock initial est de 20 minerais. Un extracteur coûte 10 minerais et en produit un toutes les 5 secondes, jusqu’à 20 en réserve. Le bouton **Récolter le minerai** transfère sa réserve au stock. Recharger la page et sélectionner la même case pour retrouver l’extracteur. Utiliser la même adresse et le même profil de navigateur pour reprendre la partie.
+
 ## Tester et compiler
 
 ```sh
@@ -57,7 +64,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
+`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production et de récolte. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
 
 ## Carte v0.1
 

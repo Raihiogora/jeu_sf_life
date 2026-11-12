@@ -2,9 +2,10 @@ import { Application, Container, Graphics } from 'pixi.js'
 import { axialToPixel, hexCorners, hexDistance, hexRegion, pixelToAxial } from './hex.ts'
 import type { Axial, Point } from './hex.ts'
 import { defaultSeed, terrainAt, terrainTypes } from './terrain.ts'
+import { mapRadius as radius } from './colony.ts'
+import { connectColonyPanel } from './colony-panel.ts'
 import './style.css'
 
-const radius = 16
 const cellSize = 20
 const minZoom = 0.35
 const maxZoom = 3
@@ -56,9 +57,10 @@ async function startMap(): Promise<void> {
   const world = new Container()
   const terrain = new Graphics()
   const selection = new Graphics()
+  const buildings = new Graphics()
   const reticle = new Graphics()
   app.stage.eventMode = 'none'
-  world.addChild(terrain, selection)
+  world.addChild(terrain, selection, buildings)
   app.stage.addChild(world, reticle)
   map.append(app.canvas)
   app.canvas.setAttribute('aria-hidden', 'true')
@@ -120,12 +122,25 @@ async function startMap(): Promise<void> {
     render()
   }
 
+  const selectColonyCell = connectColonyPanel(element('colony-panel'), (extractors) => {
+    buildings.clear()
+    for (const { cell } of extractors) {
+      const { x, y } = axialToPixel(cell, cellSize)
+      buildings.poly([x, y - 8, x + 8, y, x, y + 8, x - 8, y])
+        .fill(0xfbd78a)
+        .stroke({ color: 0x131c26, width: 2 })
+      buildings.circle(x, y, 2).fill(0x131c26)
+    }
+    render()
+  })
+
   function select(cell: Axial): void {
     selection.clear()
     if (hexDistance(cell) > radius) {
       terrainName.textContent = 'Aucune case'
       coordQ.textContent = '—'
       coordR.textContent = '—'
+      selectColonyCell()
     } else {
       const position = axialToPixel(cell, cellSize)
       selection.poly(hexCorners(position, cellSize - 1.4))
@@ -136,6 +151,7 @@ async function startMap(): Promise<void> {
       terrainName.textContent = terrainTypes[terrainAt(defaultSeed, cell).kind].label
       coordQ.textContent = String(cell.q)
       coordR.textContent = String(cell.r)
+      selectColonyCell(cell)
     }
     render()
   }
