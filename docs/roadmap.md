@@ -27,6 +27,7 @@
 - [x] Génération de la carte par le serveur Node.js et transmission au navigateur.
 - [x] Tests des règles et du parcours de sauvegarde via l’API.
 - [x] Menu de création et de reprise, retour au menu et copies de secours périodiques.
+- [x] Fondation d’une planète vierge avec une maison mère de trois hexagones.
 
 **Livrable :** une petite colonie persistante.
 

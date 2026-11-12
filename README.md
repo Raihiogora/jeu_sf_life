@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **v0.6** — Créer, reprendre et quitter des planètes enregistrées dans SQLite.
+> **v0.7** — Fonder une colonie avec une maison mère sur trois hexagones, puis construire et développer la planète.
 
 ## Vision
 
@@ -56,6 +56,12 @@ Ouvrir l’adresse indiquée par Vite, généralement `http://127.0.0.1:5173/`. 
 Saisir un nom et cliquer sur **Créer la planète**. Le serveur génère une nouvelle carte et l’enregistre immédiatement. **Reprendre une planète** affiche les parties déjà enregistrées. Dans le jeu, **Quitter la planète** revient au menu pour créer ou reprendre une autre partie.
 
 Les actions sont sauvegardées automatiquement et l’état **Enregistré** confirme que le serveur est à jour. La colonie de la v0.5 apparaît sous le nom **Planète d’origine**.
+
+## Placer la maison mère
+
+Sur une planète vierge, sélectionner trois hexagones de terre ferme qui se touchent deux à deux et forment un triangle, puis cliquer sur **Placer la maison mère**. Sélectionner de nouveau une case pour la retirer de la sélection. La fondation est gratuite et les trois cases restent occupées. La construction et la production deviennent disponibles après confirmation de la sauvegarde.
+
+Les colonies déjà construites restent jouables avec leurs bâtiments existants.
 
 ## Construire un extracteur
 

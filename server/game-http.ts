@@ -9,7 +9,7 @@ import { GameConflict, surfaceTerrain } from './game-store.ts'
 import type { GameStore } from './game-store.ts'
 
 const maxJsonBytes = 256 * 1024
-const actionKinds = new Set<string>(['build', 'build-reinforced', 'harvest', 'refine', 'collect'])
+const actionKinds = new Set<string>(['build', 'build-reinforced', 'harvest', 'refine', 'collect', 'found'])
 
 class HttpError extends Error {
   readonly status: number
@@ -41,7 +41,17 @@ function parseCommand(value: unknown): ActionRequest {
     || !isRecord(value.action) || typeof value.action.kind !== 'string' || !actionKinds.has(value.action.kind)) {
     throw new HttpError(400, 'Action de jeu invalide.')
   }
-  return { id: value.id, action: { kind: value.action.kind as ColonyAction['kind'], cell: parseCell(value.action.cell) } }
+  if (value.action.kind === 'found') {
+    const cells = value.action.cells
+    if (!Array.isArray(cells) || cells.length !== 3) {
+      throw new HttpError(400, 'La maison mère occupe trois hexagones.')
+    }
+    const [a, b, c] = cells.map(parseCell).sort((left, right) => left.q - right.q || left.r - right.r)
+    return { id: value.id, action: { kind: 'found', cells: [a, b, c] } }
+  }
+  return { id: value.id, action: {
+    kind: value.action.kind as Exclude<ColonyAction['kind'], 'found'>, cell: parseCell(value.action.cell),
+  } }
 }
 
 function parseLegacy(value: unknown, seed: number, radius: number, terrainLookup: TerrainLookup): Colony {

@@ -1,7 +1,7 @@
 import {
   availableOre, buildingFor, constructionBlock, extractorAt, extractorCapacity, extractorCost,
   productionIntervalMs, recipeOre, refineryAt, refineryCost, refiningTimeMs,
-  reinforcedAlloyCost, reinforcedOreCost, reinforcedOrePerCycle,
+  reinforcedAlloyCost, reinforcedOreCost, reinforcedOrePerCycle, headquartersBlock, requiresHeadquarters,
 } from './colony.ts'
 import type { Colony, ColonyAction, ColonyOutcome, TerrainLookup } from './colony.ts'
 import { importColony, readColony, readLegacyColony, saveAction } from './colony-save.ts'
@@ -9,8 +9,12 @@ import type { ColonySnapshot, PlanetSummary } from './game-api.ts'
 import { defaultSeed } from './terrain.ts'
 import type { Axial } from './hex.ts'
 
-const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'refining' | 'collected'>, string> = {
+const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'refining' | 'collected' | 'founded'>, string> = {
   outside: 'Choisissez une case de la carte.',
+  'headquarters-required': 'Placez d’abord la maison mère.',
+  'headquarters-exists': 'La maison mère est déjà en place.',
+  'headquarters-terrain': 'Choisissez des hexagones sur la terre ferme.',
+  'headquarters-shape': 'Les trois hexagones doivent se toucher deux à deux et former un triangle.',
   terrain: 'Construisez un extracteur sur la roche ou une raffinerie en plaine.',
   occupied: 'Cette case possède déjà un bâtiment.',
   stock: 'Votre stock de minerai est insuffisant.',
@@ -26,7 +30,8 @@ function setText(node: HTMLElement, value: string): void {
 }
 
 export function connectColonyPanel(
-  panel: HTMLElement, planet: PlanetSummary, terrain: TerrainLookup, drawBuildings: (colony: Colony) => void,
+  panel: HTMLElement, planet: PlanetSummary, terrain: TerrainLookup,
+  drawBuildings: (colony: Colony) => void, drawFoundation: (cells: readonly Axial[]) => void,
 ) {
   const ore = panel.querySelector<HTMLOutputElement>('#ore-stock')!
   const alloy = panel.querySelector<HTMLOutputElement>('#alloy-stock')!
@@ -40,11 +45,13 @@ export function connectColonyPanel(
   const feedback = panel.querySelector<HTMLElement>('#colony-feedback')!
   const { id, seed } = planet
   const saveIndicator = document.getElementById('save-indicator')!
+  const foundationPrompt = document.getElementById('foundation-prompt')!
   const quit = document.getElementById('quit-planet')!
   const format = new Intl.NumberFormat('fr-FR')
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`jeu-sf-life-colony-${id}`) : undefined
   let colony: Colony | undefined
   let selected: Axial | undefined
+  let foundation: Axial[] = []
   let primaryAction: ColonyAction['kind'] | undefined
   let pending = false
   let saveFailed = false
@@ -72,6 +79,22 @@ export function connectColonyPanel(
     const building = selected && buildingFor(selected, terrain)
     collect.hidden = !refinery
     reinforcedOption.hidden = building !== 'extractor' || Boolean(extractor)
+
+    const founding = requiresHeadquarters(colony)
+    foundationPrompt.hidden = !founding
+    if (founding) {
+      reinforcedOption.hidden = true
+      setText(detail, `Maison mère · ${foundation.length}/3. Choisissez trois cases de terre ferme qui forment un triangle. Sélectionnez de nouveau une case pour la retirer.`)
+      setPrimary('Placer la maison mère', foundation.length === 3 ? 'found' : undefined)
+      return
+    }
+
+    if (selected && colony.headquarters?.some(({ q, r }) => q === selected?.q && r === selected.r)) {
+      reinforcedOption.hidden = true
+      setText(detail, 'Maison mère · 3 hexagones.')
+      setPrimary('Construire')
+      return
+    }
 
     if (!selected) {
       setText(detail, statusMessages.terrain)
@@ -133,6 +156,10 @@ export function connectColonyPanel(
       colony = snapshot.colony
       revision = snapshot.revision
       drawBuildings(colony)
+      if (foundation.length && !requiresHeadquarters(colony)) {
+        foundation = []
+        drawFoundation(foundation)
+      }
     }
     render()
   }
@@ -159,15 +186,25 @@ export function connectColonyPanel(
   }
 
   async function run(kind: ColonyAction['kind']): Promise<void> {
-    if (!colony || !selected || pending) return
-    const action: ColonyAction = { kind, cell: selected }
+    if (!colony || pending) return
+    let action: ColonyAction
+    if (kind === 'found') {
+      const [a, b, c] = foundation
+      if (!a || !b || !c) return
+      action = { kind, cells: [a, b, c] }
+    } else {
+      if (!selected) return
+      action = { kind, cell: selected }
+    }
     pending = true
     render()
     try {
       const result = await saveAction(id, action)
       show(result)
       const { outcome, amount } = result
-      if (outcome === 'built') {
+      if (outcome === 'founded') {
+        feedback.textContent = 'Maison mère installée. Vous pouvez construire sur la planète.'
+      } else if (outcome === 'built' && action.kind !== 'found') {
         const name = action.kind === 'build-reinforced' ? 'Extracteur renforcé construit'
           : buildingFor(action.cell, terrain) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
         feedback.textContent = `${name} sur la case (${action.cell.q}, ${action.cell.r}).`
@@ -177,10 +214,10 @@ export function connectColonyPanel(
         feedback.textContent = 'Transformation lancée.'
       } else if (outcome === 'collected') {
         feedback.textContent = '1 alliage ajouté au stock.'
-      } else {
+      } else if (outcome !== 'built') {
         feedback.textContent = statusMessages[outcome]
       }
-      if (amount > 0) channel?.postMessage('updated')
+      if (amount > 0 || outcome === 'founded') channel?.postMessage('updated')
     } catch (error) {
       console.error(error)
       saveFailed = true
@@ -232,6 +269,21 @@ export function connectColonyPanel(
   return (cell?: Axial) => {
     selected = cell
     feedback.textContent = ''
+    if (cell && colony && requiresHeadquarters(colony) && !pending) {
+      const existing = foundation.findIndex(({ q, r }) => q === cell.q && r === cell.r)
+      if (existing >= 0) {
+        foundation = foundation.filter((_, index) => index !== existing)
+      } else {
+        const next = [...foundation, cell]
+        const block = headquartersBlock(colony, next, terrain)
+        if (block) {
+          setText(feedback, statusMessages[block])
+          return
+        }
+        foundation = next
+      }
+      drawFoundation(foundation)
+    }
     render()
   }
 }

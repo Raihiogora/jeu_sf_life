@@ -25,19 +25,24 @@ export interface Refinery {
   readyAt?: number
 }
 
+export type Headquarters = [Axial, Axial, Axial]
+
 export interface Colony {
+  headquarters?: Headquarters
   ore: number
   alloy: number
   extractors: Extractor[]
   refineries: Refinery[]
 }
 
-export type ColonyAction = { kind: 'build' | 'build-reinforced' | 'harvest' | 'refine' | 'collect'; cell: Axial }
+type BuildingAction = { kind: 'build' | 'build-reinforced' | 'harvest' | 'refine' | 'collect'; cell: Axial }
+export type ColonyAction = BuildingAction | { kind: 'found'; cells: Headquarters }
 type StandardBuilding = 'extractor' | 'refinery'
 type Building = StandardBuilding | 'reinforced-extractor'
 type BuildBlock = 'outside' | 'terrain' | 'occupied' | 'stock' | 'alloy'
 export type ColonyOutcome = BuildBlock | 'built' | 'empty' | 'harvested'
   | 'no-refinery' | 'busy' | 'waiting' | 'refining' | 'collected'
+  | 'headquarters-required' | 'headquarters-exists' | 'headquarters-terrain' | 'headquarters-shape' | 'founded'
 
 const buildingCost: Record<Building, number> = {
   extractor: extractorCost,
@@ -69,13 +74,34 @@ export function buildingFor(cell: Axial, terrain: TerrainLookup = defaultTerrain
   if (kind === 'plain') return 'refinery'
 }
 
+export function requiresHeadquarters(colony: Colony): boolean {
+  return !colony.headquarters && colony.extractors.length === 0 && colony.refineries.length === 0
+}
+
+export function isDryGround(kind: Terrain | undefined): boolean {
+  return kind === 'plain' || kind === 'ridge' || kind === 'rock'
+}
+
+export function headquartersBlock(
+  colony: Colony, cells: readonly Axial[], terrain: TerrainLookup = defaultTerrain,
+): 'headquarters-terrain' | 'headquarters-shape' | 'occupied' | undefined {
+  if (cells.length > 3 || cells.some((cell, index) =>
+    cells.slice(index + 1).some((other) => hexDistance(cell, other) !== 1))) {
+    return 'headquarters-shape'
+  }
+  if (cells.some((cell) => !Number.isSafeInteger(cell.q) || !Number.isSafeInteger(cell.r)
+    || !isDryGround(terrain(cell)))) return 'headquarters-terrain'
+  if (cells.some((cell) => extractorAt(colony, cell) || refineryAt(colony, cell))) return 'occupied'
+}
+
 export function constructionBlock(
   colony: Colony, cell: Axial, requested?: Building, terrain: TerrainLookup = defaultTerrain,
 ): BuildBlock | undefined {
   if (!Number.isInteger(cell.q) || !Number.isInteger(cell.r) || terrain(cell) === undefined) {
     return 'outside'
   }
-  if (extractorAt(colony, cell) || refineryAt(colony, cell)) return 'occupied'
+  if (extractorAt(colony, cell) || refineryAt(colony, cell)
+    || colony.headquarters?.some((part) => hexDistance(part, cell) === 0)) return 'occupied'
   const standard = buildingFor(cell, terrain)
   const building = requested ?? standard
   const requiredTerrainBuilding = building === 'reinforced-extractor' ? 'extractor' : building
@@ -93,13 +119,35 @@ export function availableOre(extractor: Extractor, now: number): number {
   return Math.max(0, Math.min(extractorCapacity, cycles * orePerCycle(extractor)))
 }
 
-export function applyAction(
-  colony: Colony, action: ColonyAction, now: number, terrain: TerrainLookup = defaultTerrain,
-): {
+interface ActionResult {
   colony: Colony
   outcome: ColonyOutcome
   amount: number
-} {
+}
+
+export function applyPlanetAction(
+  colony: Colony, action: ColonyAction, now: number, terrain: TerrainLookup = defaultTerrain,
+): ActionResult {
+  if (action.kind === 'found') {
+    if (colony.headquarters) return { colony, outcome: 'headquarters-exists', amount: 0 }
+    if (action.cells.length !== 3) return { colony, outcome: 'headquarters-shape', amount: 0 }
+    const block = headquartersBlock(colony, action.cells, terrain)
+    if (block) return { colony, outcome: block, amount: 0 }
+    const [a, b, c] = action.cells
+    return {
+      colony: { ...colony, headquarters: [{ ...a }, { ...b }, { ...c }] },
+      outcome: 'founded',
+      amount: 0,
+    }
+  }
+
+  if (requiresHeadquarters(colony)) return { colony, outcome: 'headquarters-required', amount: 0 }
+  return applyAction(colony, action, now, terrain)
+}
+
+export function applyAction(
+  colony: Colony, action: BuildingAction, now: number, terrain: TerrainLookup = defaultTerrain,
+): ActionResult {
   if (action.kind === 'build' || action.kind === 'build-reinforced') {
     const reinforced = action.kind === 'build-reinforced'
     const requested = reinforced ? 'reinforced-extractor' : undefined

@@ -42,7 +42,23 @@ const rock = { q: -5, r: -4 }
 const rock2 = { q: -4, r: -5 }
 
 function action(id, kind, cell) {
-  return { id, action: { kind, cell } }
+  return { id, action: kind === 'found' ? { kind, cells: cell } : { kind, cell } }
+}
+
+function dryTriangle(map, excluded) {
+  const dry = new Set(map.cells.filter(({ kind, q, r }) =>
+    ['plain', 'ridge', 'rock'].includes(kind) && (q !== excluded?.q || r !== excluded?.r))
+    .map(({ q, r }) => `${q},${r}`))
+  const offsets = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]
+  for (const { q, r } of map.cells) {
+    for (let index = 0; index < offsets.length; index++) {
+      const [x1, y1] = offsets[index]
+      const [x2, y2] = offsets[(index + 1) % offsets.length]
+      const cells = [{ q, r }, { q: q + x1, r: r + y1 }, { q: q + x2, r: r + y2 }]
+      if (cells.every(({ q, r }) => dry.has(`${q},${r}`))) return cells
+    }
+  }
+  assert.fail('Aucun site de fondation disponible.')
 }
 
 async function create(server, name, legacy) {
@@ -78,11 +94,14 @@ test('la création sauvegarde deux cartes et deux colonies indépendantes', asyn
   now++
   const rockA = mapA.cells.find(({ kind }) => kind === 'rock')
   const rockB = mapB.cells.find(({ kind }) => kind === 'rock')
+  assert.equal((await run(server, a.id, 'blocked', 'build', rockA)).outcome, 'headquarters-required')
+  assert.equal((await run(server, a.id, 'found', 'found', dryTriangle(mapA, rockA))).outcome, 'founded')
   assert.equal((await run(server, a.id, 'build', 'build', rockA)).outcome, 'built')
   const untouched = await body(server.get(resource(b.id, 'colony')))
   assert.equal(untouched.colony.ore, 20)
   assert.equal(untouched.colony.extractors.length, 0)
   assert.equal((await body(server.get(list)))[0].savedAt, now)
+  assert.equal((await run(server, b.id, 'found', 'found', dryTriangle(mapB, rockB))).outcome, 'founded')
   assert.equal((await run(server, b.id, 'build', 'build', rockB)).outcome, 'built')
   assert.equal((await server.get(resource(99, 'map'))).status, 404)
 })
@@ -94,6 +113,7 @@ test('le serveur valide les commandes, le terrain et les méthodes', async (t) =
   const map = await body(server.get(resource(id, 'map')))
   const plains = map.cells.find(({ kind }) => kind === 'plain')
   const actions = resource(id, 'actions')
+  assert.equal((await run(server, id, 'found', 'found', dryTriangle(map, plains))).outcome, 'founded')
   assert.equal((await run(server, id, 'outside', 'build', { q: 30, r: 0 })).outcome, 'outside')
   assert.equal((await run(server, id, 'wrong-terrain', 'build-reinforced', plains)).outcome, 'terrain')
   assert.equal((await server.post(actions, action('bad', 'unknown', plains))).status, 400)
@@ -116,6 +136,10 @@ test('la planète, le lot et le journal des actions survivent à un redémarrage
   const { id } = await create(server, 'Aster')
   const map = await body(server.get(resource(id, 'map')))
   const cell = map.cells.find(({ kind }) => kind === 'plain')
+  const placement = dryTriangle(map, cell)
+  const founded = await run(server, id, 'found', 'found', placement)
+  assert.equal(founded.outcome, 'founded')
+  assert.equal(founded.colony.ore, 20)
   assert.equal((await run(server, id, 'refinery', 'build', cell)).colony.ore, 5)
   const started = await run(server, id, 'lot', 'refine', cell)
   assert.equal(started.colony.ore, 0)
@@ -126,6 +150,9 @@ test('la planète, le lot et le journal des actions survivent à un redémarrage
   server = await start(path, () => now)
   assert.equal((await body(server.get(list)))[0].name, 'Aster')
   assert.deepEqual((await body(server.get(resource(id, 'map')))).cells, map.cells)
+  const reopened = await body(server.get(resource(id, 'colony')))
+  assert.deepEqual(reopened.colony.headquarters, founded.colony.headquarters)
+  assert.equal((await run(server, id, 'found', 'found', placement.toReversed())).revision, reopened.revision)
   assert.equal((await run(server, id, 'early', 'collect', cell)).outcome, 'waiting')
   assert.equal((await run(server, id, 'lot', 'refine', cell)).revision, started.revision)
   now++
@@ -181,6 +208,9 @@ test('l’import historique est validé, unique et isolé des autres planètes',
   assert.deepEqual(await body(server.get(list)), [])
 
   const { id } = await create(server, 'Import', legacy)
+  const map = await body(server.get(resource(id, 'map')))
+  const placement = dryTriangle({ cells: map.cells.filter(({ q, r }) => q !== rock.q || r !== rock.r) }, rock2)
+  assert.equal((await run(server, id, 'found', 'found', placement)).outcome, 'founded')
   assert.equal((await server.post(list, { name: 'Import bis', legacy })).status, 409)
   assert.equal((await server.post(resource(id, 'import'), legacy)).status, 409)
   const results = await Promise.all([
@@ -193,7 +223,7 @@ test('l’import historique est validé, unique et isolé des autres planètes',
   assert.equal(colony.alloy, 0)
   assert.equal(colony.extractors.length, 1)
   assert.equal(colony.extractors[0].reinforced, true)
-  assert.equal(revision, 2)
+  assert.equal(revision, 3)
 })
 
 test('les copies SQLite contiennent les planètes et évitent les versions inchangées', async (t) => {
@@ -219,4 +249,25 @@ test('les copies SQLite contiennent les planètes et évitent les versions incha
   } finally {
     copy.close()
   }
+})
+
+test('la fondation bloque le jeu et réserve définitivement ses trois cases', async (t) => {
+  const server = await start(':memory:')
+  t.after(() => server.close())
+  const { id } = await create(server, 'Fondation')
+  const map = await body(server.get(resource(id, 'map')))
+  const placement = dryTriangle(map)
+  const cell = placement[0]
+  assert.equal((await run(server, id, 'harvest', 'harvest', cell)).outcome, 'headquarters-required')
+  assert.equal((await run(server, id, 'bad-shape', 'found', [cell, cell, placement[2]])).outcome, 'headquarters-shape')
+  assert.equal((await server.post(resource(id, 'actions'), action('short', 'found', placement.slice(0, 2)))).status, 400)
+  const outside = [{ q: 25, r: 0 }, { q: 26, r: 0 }, { q: 25, r: 1 }]
+  assert.equal((await run(server, id, 'outside-map', 'found', outside)).outcome, 'headquarters-terrain')
+  const results = await Promise.all([
+    run(server, id, 'foundation', 'found', placement),
+    run(server, id, 'second', 'found', placement),
+  ])
+  assert.deepEqual(results.map(({ outcome }) => outcome).sort(), ['founded', 'headquarters-exists'])
+  assert.ok(results.every((result) => result.colony.headquarters.length === 3 && result.revision === 1))
+  assert.equal((await run(server, id, 'occupied', 'build', cell)).outcome, 'occupied')
 })
