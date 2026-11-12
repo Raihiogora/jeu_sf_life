@@ -23,10 +23,6 @@ Il produit deux minerais par cycle de cinq secondes, avec une réserve de 20 min
 
 ## Sauvegarde
 
-Le jeu enregistre automatiquement les constructions, les récoltes, les lancements de lot et les récupérations d’alliage confirmés dans IndexedDB. La sauvegarde est propre à l’adresse du jeu, y compris le port, et au profil de navigateur. Effacer les données du site efface la colonie. Le panneau signale une erreur si la sauvegarde est indisponible ou si l’écriture échoue.
+Le serveur enregistre automatiquement les actions confirmées dans SQLite. Il conserve les stocks, les bâtiments, les cycles des extracteurs et les lots de raffinage. La production utilise l’heure du serveur. Un lot de raffinage peut être récupéré après arrêt et redémarrage du serveur.
 
-La base `jeu-sf-life` utilise un schéma versionné. L’emplacement de sauvegarde est associé à la graine de la carte. Il contient les stocks de minerai et d’alliage, les coordonnées axiales des bâtiments, le point de départ de production des extracteurs et l’heure de fin des lots de raffinage. Au chargement d’une sauvegarde v0.2, le stock de minerai et les extracteurs sont repris, avec un stock d’alliage à zéro et aucune raffinerie. La v0.4 conserve les stocks, les bâtiments et les lots de la v0.3. Les extracteurs issus des anciennes sauvegardes gardent leur production d’un minerai par cycle. Après la mise à niveau de la base, ouvrir la partie avec la v0.4 ou une version compatible. Le terrain reste calculé à partir de la graine et des coordonnées.
-
-Les opérations relisent la sauvegarde et appliquent les règles dans la même transaction IndexedDB. Deux onglets ne peuvent donc pas dépenser le même stock, occuper deux fois une case, récolter deux fois la même réserve ou récupérer deux fois le même alliage. Les onglets se signalent les écritures pour mettre leur affichage à jour.
-
-Les règles de jeu sont définies dans `src/colony.ts`, les transactions dans `src/colony-save.ts` et le panneau dans `src/colony-panel.ts`. Les tests des règles utilisent une horloge contrôlée par leurs entrées.
+L’ancienne sauvegarde IndexedDB peut être importée depuis le panneau **Colonie** tant que le fichier SQLite contient une partie vierge. L’import reprend aussi les lots de raffinage en cours. Voir le [fonctionnement du serveur et de l’import](backend.md).

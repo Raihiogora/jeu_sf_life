@@ -1,66 +1,67 @@
-import { applyAction, newColony } from './colony.ts'
-import type { Colony, ColonyAction } from './colony.ts'
-import { defaultSeed } from './terrain.ts'
+import type { ColonyAction } from './colony.ts'
+import type { ActionResponse, ColonySnapshot, SurfaceMap } from './game-api.ts'
 
-const databaseName = 'jeu-sf-life'
-const storeName = 'colonies'
-const slot = `surface-${defaultSeed}`
-
-type StoredColony = Pick<Colony, 'ore' | 'extractors'> & Partial<Pick<Colony, 'alloy' | 'refineries'>>
-
-function restoreColony(stored: StoredColony | undefined): Colony {
-  if (!stored) return newColony()
-  return { ...stored, alloy: stored.alloy ?? 0, refineries: stored.refineries ?? [] }
+async function decode<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const result = await response.json() as { error?: string }
+    throw new Error(result.error ?? `Erreur du serveur (${response.status}).`)
+  }
+  return await response.json() as T
 }
 
-export function openColonySave(): Promise<IDBDatabase> {
+export async function loadSurface(): Promise<SurfaceMap> {
+  return decode(await fetch('/api/map'))
+}
+
+export async function readColony(): Promise<ColonySnapshot> {
+  return decode(await fetch('/api/colony'))
+}
+
+function post(path: string, data: unknown): Promise<Response> {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}
+
+export async function saveAction(action: ColonyAction): Promise<ActionResponse> {
+  const command = { id: crypto.randomUUID(), action }
+  // The server remembers the command, so a lost response can be retried with the same ID.
+  const response = await post('/api/actions', command).catch(() => post('/api/actions', command))
+  return decode(response)
+}
+
+export async function importColony(seed: number, colony: unknown): Promise<ColonySnapshot> {
+  return decode(await post('/api/import', { seed, colony }))
+}
+
+export function readLegacyColony(seed: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    // Older clients must not harvest reinforced extractors at the old production rate.
-    const request = indexedDB.open(databaseName, 3)
-    let blocked = false
-    request.onupgradeneeded = (event) => {
-      if (event.oldVersion === 0) request.result.createObjectStore(storeName)
+    const open = indexedDB.open('jeu-sf-life')
+    let missing = false
+    open.onupgradeneeded = () => {
+      missing = true
+      open.transaction?.abort()
     }
-    request.onblocked = () => {
-      blocked = true
-      reject(new Error('La sauvegarde est ouverte dans un autre onglet.'))
-    }
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => {
-      const database = request.result
-      if (blocked) {
+    open.onerror = () => missing ? resolve(undefined) : reject(open.error)
+    open.onsuccess = () => {
+      const database = open.result
+      if (!database.objectStoreNames.contains('colonies')) {
         database.close()
+        resolve(undefined)
         return
       }
-      database.onversionchange = () => database.close()
-      resolve(database)
+      const transaction = database.transaction('colonies')
+      const read = transaction.objectStore('colonies').get(`surface-${seed}`)
+      transaction.oncomplete = () => {
+        database.close()
+        resolve(read.result)
+      }
+      transaction.onabort = () => {
+        database.close()
+        reject(transaction.error)
+      }
     }
-  })
-}
-
-export function readColony(database: IDBDatabase): Promise<Colony> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(storeName)
-    const request = transaction.objectStore(storeName).get(slot)
-    transaction.onabort = () => reject(transaction.error)
-    transaction.oncomplete = () => resolve(restoreColony(request.result as StoredColony | undefined))
-  })
-}
-
-export function saveAction(database: IDBDatabase, action: ColonyAction): Promise<ReturnType<typeof applyAction>> {
-  return new Promise((resolve, reject) => {
-    // The transaction keeps the balance and the buildings consistent across browser tabs.
-    const transaction = database.transaction(storeName, 'readwrite')
-    const store = transaction.objectStore(storeName)
-    const request = store.get(slot)
-    let result: ReturnType<typeof applyAction>
-
-    request.onsuccess = () => {
-      const current = restoreColony(request.result as StoredColony | undefined)
-      result = applyAction(current, action, Date.now())
-      if (result.colony !== current) store.put(result.colony, slot)
-    }
-    transaction.onabort = () => reject(transaction.error)
-    transaction.oncomplete = () => resolve(result)
   })
 }

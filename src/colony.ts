@@ -1,6 +1,7 @@
 import { hexDistance } from './hex.ts'
 import type { Axial } from './hex.ts'
 import { defaultSeed, terrainAt } from './terrain.ts'
+import type { Terrain } from './terrain.ts'
 
 export const mapRadius = 16
 export const extractorCost = 10
@@ -56,18 +57,26 @@ export function refineryAt(colony: Colony, { q, r }: Axial): Refinery | undefine
   return colony.refineries.find((refinery) => refinery.cell.q === q && refinery.cell.r === r)
 }
 
-export function buildingFor(cell: Axial): StandardBuilding | undefined {
-  const { kind } = terrainAt(defaultSeed, cell)
+export type TerrainLookup = (cell: Axial) => Terrain | undefined
+
+function defaultTerrain(cell: Axial): Terrain | undefined {
+  if (hexDistance(cell) <= mapRadius) return terrainAt(defaultSeed, cell).kind
+}
+
+export function buildingFor(cell: Axial, terrain: TerrainLookup = defaultTerrain): StandardBuilding | undefined {
+  const kind = terrain(cell)
   if (kind === 'rock') return 'extractor'
   if (kind === 'plain') return 'refinery'
 }
 
-export function constructionBlock(colony: Colony, cell: Axial, requested?: Building): BuildBlock | undefined {
-  if (!Number.isInteger(cell.q) || !Number.isInteger(cell.r) || hexDistance(cell) > mapRadius) {
+export function constructionBlock(
+  colony: Colony, cell: Axial, requested?: Building, terrain: TerrainLookup = defaultTerrain,
+): BuildBlock | undefined {
+  if (!Number.isInteger(cell.q) || !Number.isInteger(cell.r) || terrain(cell) === undefined) {
     return 'outside'
   }
   if (extractorAt(colony, cell) || refineryAt(colony, cell)) return 'occupied'
-  const standard = buildingFor(cell)
+  const standard = buildingFor(cell, terrain)
   const building = requested ?? standard
   const requiredTerrainBuilding = building === 'reinforced-extractor' ? 'extractor' : building
   if (!building || standard !== requiredTerrainBuilding) return 'terrain'
@@ -84,18 +93,21 @@ export function availableOre(extractor: Extractor, now: number): number {
   return Math.max(0, Math.min(extractorCapacity, cycles * orePerCycle(extractor)))
 }
 
-export function applyAction(colony: Colony, action: ColonyAction, now: number): {
+export function applyAction(
+  colony: Colony, action: ColonyAction, now: number, terrain: TerrainLookup = defaultTerrain,
+): {
   colony: Colony
   outcome: ColonyOutcome
   amount: number
 } {
   if (action.kind === 'build' || action.kind === 'build-reinforced') {
     const reinforced = action.kind === 'build-reinforced'
-    const block = constructionBlock(colony, action.cell, reinforced ? 'reinforced-extractor' : undefined)
+    const requested = reinforced ? 'reinforced-extractor' : undefined
+    const block = constructionBlock(colony, action.cell, requested, terrain)
     if (block) return { colony, outcome: block, amount: 0 }
 
     const cell = { ...action.cell }
-    if (buildingFor(cell) === 'extractor') {
+    if (buildingFor(cell, terrain) === 'extractor') {
       const oreCost = reinforced ? reinforcedOreCost : extractorCost
       const extractor: Extractor = { cell, productionSince: now }
       if (reinforced) extractor.reinforced = true

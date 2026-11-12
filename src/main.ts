@@ -1,8 +1,9 @@
 import { Application, Container, Graphics } from 'pixi.js'
-import { axialToPixel, hexCorners, hexDistance, hexRegion, pixelToAxial } from './hex.ts'
+import { axialToPixel, hexCorners, pixelToAxial } from './hex.ts'
 import type { Axial, Point } from './hex.ts'
-import { defaultSeed, terrainAt, terrainTypes } from './terrain.ts'
-import { mapRadius as radius } from './colony.ts'
+import { terrainTypes } from './terrain.ts'
+import { cellKey } from './game-api.ts'
+import { loadSurface } from './colony-save.ts'
 import { connectColonyPanel } from './colony-panel.ts'
 import './style.css'
 
@@ -10,7 +11,6 @@ const cellSize = 20
 const minZoom = 0.35
 const maxZoom = 3
 const zoomStep = 1.25
-const cells = hexRegion(radius)
 const numberFormat = new Intl.NumberFormat('fr-FR')
 
 function element<T extends HTMLElement>(id: string): T {
@@ -30,8 +30,6 @@ const coordQ = element('coord-q')
 const coordR = element('coord-r')
 const legend = element('legend')
 
-element('cell-count').textContent = `${numberFormat.format(cells.length)} hexagones`
-element('seed').textContent = String(defaultSeed)
 for (const { label, color } of Object.values(terrainTypes)) {
   const item = document.createElement('li')
   const swatch = document.createElement('span')
@@ -42,6 +40,18 @@ for (const { label, color } of Object.values(terrainTypes)) {
 }
 
 async function startMap(): Promise<void> {
+  const surface = await loadSurface().catch((error: unknown) => {
+    console.error(error)
+    message.textContent = 'Carte indisponible. Vérifiez que le serveur du jeu est démarré, puis rechargez la page.'
+  })
+  if (!surface) return
+
+  const { seed, radius, cells } = surface
+  const terrainByCell = new Map(cells.map((cell) => [cellKey(cell), cell.kind]))
+  const lookupTerrain = (cell: Axial) => terrainByCell.get(cellKey(cell))
+  element('cell-count').textContent = `${numberFormat.format(cells.length)} hexagones`
+  element('seed').textContent = String(seed)
+
   const app = new Application()
   await app.init({
     width: map.clientWidth,
@@ -67,7 +77,7 @@ async function startMap(): Promise<void> {
 
   for (const cell of cells) {
     const center = axialToPixel(cell, cellSize)
-    const { kind, detail } = terrainAt(defaultSeed, cell)
+    const { kind, detail } = cell
     terrain.poly(hexCorners(center, cellSize - 0.85))
       .fill(terrainTypes[kind].color)
       .stroke({ color: 0xd3eff0, alpha: 0.07, width: 0.8 })
@@ -122,7 +132,7 @@ async function startMap(): Promise<void> {
     render()
   }
 
-  const selectColonyCell = connectColonyPanel(element('colony-panel'), ({ extractors, refineries }) => {
+  const selectColonyCell = connectColonyPanel(element('colony-panel'), seed, lookupTerrain, ({ extractors, refineries }) => {
     buildings.clear()
     for (const { cell, reinforced } of extractors) {
       const { x, y } = axialToPixel(cell, cellSize)
@@ -150,7 +160,8 @@ async function startMap(): Promise<void> {
 
   function select(cell: Axial): void {
     selection.clear()
-    if (hexDistance(cell) > radius) {
+    const kind = lookupTerrain(cell)
+    if (!kind) {
       terrainName.textContent = 'Aucune case'
       coordQ.textContent = '—'
       coordR.textContent = '—'
@@ -162,7 +173,7 @@ async function startMap(): Promise<void> {
         .stroke({ color: 0x07141c, width: 4 })
       selection.poly(hexCorners(position, cellSize - 1.4))
         .stroke({ color: 0xc6fff0, width: 2 })
-      terrainName.textContent = terrainTypes[terrainAt(defaultSeed, cell).kind].label
+      terrainName.textContent = terrainTypes[kind].label
       coordQ.textContent = String(cell.q)
       coordR.textContent = String(cell.r)
       selectColonyCell(cell)

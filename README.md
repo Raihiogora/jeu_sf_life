@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **v0.4** — Carte hexagonale interactive avec extraction, raffinage et construction d’un extracteur renforcé.
+> **v0.5** — Carte hexagonale générée par le serveur Node.js et colonie sauvegardée dans SQLite.
 
 ## Vision
 
@@ -23,6 +23,7 @@ Le jeu associe :
 - [Génération procédurale](docs/generation.md)
 - [Feuille de route](docs/roadmap.md)
 - [Colonie et raffinage](docs/colonie.md)
+- [Serveur, carte et sauvegarde SQLite](docs/backend.md)
 
 ## Principes
 
@@ -34,7 +35,7 @@ Le jeu associe :
 
 ## Lancer le prototype
 
-Prérequis : Node.js 22 (22.12 ou supérieur) ou Node.js 24 et versions suivantes, npm et un navigateur avec WebGL et IndexedDB.
+Prérequis du prototype — Node.js 24 (24.14 ou supérieur) ou Node.js 26 et versions suivantes, npm et un navigateur avec WebGL.
 
 ```sh
 git clone https://github.com/Raihiogora/jeu_sf_life.git
@@ -43,7 +44,7 @@ npm ci
 npm run dev
 ```
 
-Ouvrir l’adresse indiquée par Vite, généralement `http://localhost:5173`.
+Ouvrir l’adresse indiquée par Vite, généralement `http://127.0.0.1:5173/`. Cette commande lance le rendu et l’API sur la même adresse. Par défaut, la partie est enregistrée dans `data/jeu-sf-life.sqlite`.
 
 - **Déplacer** : faire glisser la carte à la souris ou au doigt. Au clavier, atteindre la carte avec Tab, puis utiliser les flèches.
 - **Zoomer** : utiliser la molette autour du pointeur ou les boutons − et +.
@@ -52,9 +53,9 @@ Ouvrir l’adresse indiquée par Vite, généralement `http://localhost:5173`.
 
 ## Construire un extracteur
 
-Sélectionner une case **Roche** et utiliser le bouton **Construire** dans le panneau **Colonie**. Pour un premier essai, la case `(q = -5, r = -4)` se trouve au nord-ouest du centre. Réduire le zoom si nécessaire.
+Sélectionner une case **Roche** et utiliser le bouton **Construire l’extracteur** dans le panneau **Colonie**. Pour un premier essai, la case `(q = -5, r = -4)` se trouve au nord-ouest du centre. Réduire le zoom si nécessaire.
 
-Le stock initial est de 20 minerais. Un extracteur coûte 10 minerais et en produit un toutes les 5 secondes, jusqu’à 20 en réserve. Le bouton **Récolter le minerai** transfère sa réserve au stock. Recharger la page et sélectionner la même case pour retrouver l’extracteur. Utiliser la même adresse et le même profil de navigateur pour reprendre la partie.
+Le stock initial est de 20 minerais. Un extracteur coûte 10 minerais et en produit un toutes les 5 secondes, jusqu’à 20 en réserve. Le bouton **Récolter le minerai** transfère sa réserve au stock. Recharger la page et sélectionner la même case pour retrouver l’extracteur.
 
 ## Raffiner le minerai
 
@@ -64,18 +65,22 @@ Construire une raffinerie sur une case **Plaine** libre, par exemple `(q = -3, r
 
 Produire et récupérer deux alliages à la raffinerie. Sélectionner ensuite une case **Roche** libre, par exemple `(q = -4, r = -5)` si l’extracteur de base occupe `(-5, -4)`. Construire l’extracteur renforcé pour **10 minerais et 2 alliages**. Il produit **2 minerais toutes les 5 secondes** et stocke jusqu’à 20 minerais avant récolte.
 
+## Reprendre une sauvegarde du navigateur
+
+Démarrer le serveur à l’adresse utilisée pour jouer à la v0.4, avec le même port et le même profil de navigateur. Pour l’aperçu local habituel, utiliser `npm run build` puis `npm start` et ouvrir `http://127.0.0.1:4173/`. Dans **Colonie**, choisir **Importer la sauvegarde du navigateur** avant de commencer une nouvelle partie sur le serveur.
+
 ## Tester et compiler
 
 ```sh
 npm test
 npm run build
-npm run preview
+npm start
 ```
 
-`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production, de récolte, de raffinage et de production de l’extracteur renforcé. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
+`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production, de récolte, de raffinage et de production de l’extracteur renforcé. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm start` sert cette version avec l’API sur `http://127.0.0.1:4173/`. Les tests d’intégration vérifient la carte, l’import et la reprise d’une partie après réouverture de SQLite.
 
-## Carte v0.1
+## Carte
 
-La carte est une région plane de rayon 16, soit 817 hexagones à pointes verticales. Une case est identifiée par ses coordonnées axiales `(q, r)`, avec la coordonnée cubique implicite `s = -q - r`. Le terrain est calculé à partir de la graine 22041 et des coordonnées. Son calcul est indépendant de PixiJS et de l’ordre de visite.
+La carte est une région plane de rayon 16, soit 817 hexagones à pointes verticales. Une case est identifiée par ses coordonnées axiales `(q, r)`, avec la coordonnée cubique implicite `s = -q - r`. Le serveur calcule le terrain à partir de la graine 22041 et des coordonnées, puis envoie les cases au navigateur. Son calcul est indépendant de PixiJS et de l’ordre de visite.
 
 La géométrie se trouve dans `src/hex.ts`, la génération du terrain dans `src/terrain.ts`, et le rendu et les commandes dans `src/main.ts`.
