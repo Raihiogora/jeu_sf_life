@@ -4,20 +4,21 @@
 - [x] Rédiger la vision initiale.
 - [x] Décrire une architecture candidate.
 - [x] Définir les principes des générateurs.
-- [ ] Trancher le langage et la pile graphique.
+- [x] Trancher le langage et la pile graphique pour le prototype web.
 - [ ] Choisir la gestion du temps et des combats.
 - [ ] Choisir l'échelle de la construction.
 
 ## Phase 1 — Prototype hexagonal
-- [ ] Afficher une carte hexagonale dans le navigateur.
-- [ ] Zoom, déplacement et sélection des cases.
+- [x] Afficher une carte hexagonale dans le navigateur.
+- [x] Zoom, déplacement et sélection des cases.
 - [ ] Coordonnées stables et couture droite/gauche.
 - [ ] Approche cohérente pour les pôles.
-- [ ] Génération déterministe simple du terrain.
+- [x] Génération déterministe simple du terrain.
 
 **Livrable :** une carte navigable qui reste identique après rechargement.
 
 ## Phase 2 — Planète constructible
+- [x] Livrer le jalon v0.2 avec un extracteur sur la roche, la production de minerai, la récolte et la sauvegarde locale.
 - [ ] Biomes, reliefs et ressources.
 - [ ] Bâtiments, coûts et première production.
 - [ ] Sauvegarde SQLite et chargement.
