@@ -1,6 +1,7 @@
 import {
   availableOre, buildingFor, constructionBlock, extractorAt, extractorCapacity, extractorCost,
   productionIntervalMs, recipeOre, refineryAt, refineryCost, refiningTimeMs,
+  reinforcedAlloyCost, reinforcedOreCost, reinforcedOrePerCycle,
 } from './colony.ts'
 import type { Colony, ColonyAction, ColonyOutcome } from './colony.ts'
 import { openColonySave, readColony, saveAction } from './colony-save.ts'
@@ -11,6 +12,7 @@ const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'ref
   terrain: 'Construisez un extracteur sur la roche ou une raffinerie en plaine.',
   occupied: 'Cette case possède déjà un bâtiment.',
   stock: 'Votre stock de minerai est insuffisant.',
+  alloy: 'Votre stock d’alliage est insuffisant.',
   empty: 'Il n’y a pas encore de minerai à récolter.',
   'no-refinery': 'Cette case ne possède pas de raffinerie.',
   busy: 'Récupérez l’alliage du lot en cours avant de relancer la raffinerie.',
@@ -27,6 +29,9 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
   const detail = panel.querySelector<HTMLElement>('#colony-detail')!
   const button = panel.querySelector<HTMLButtonElement>('#colony-action')!
   const collect = panel.querySelector<HTMLButtonElement>('#collect-alloy')!
+  const reinforcedOption = panel.querySelector<HTMLElement>('#reinforced-option')!
+  const reinforcedDetail = panel.querySelector<HTMLElement>('#reinforced-detail')!
+  const reinforcedButton = panel.querySelector<HTMLButtonElement>('#reinforced-action')!
   const feedback = panel.querySelector<HTMLElement>('#colony-feedback')!
   const format = new Intl.NumberFormat('fr-FR')
   const database = openColonySave()
@@ -47,7 +52,10 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     setText(ore, format.format(colony.ore))
     setText(alloy, format.format(colony.alloy))
     const refinery = selected && refineryAt(colony, selected)
+    const extractor = selected && extractorAt(colony, selected)
+    const building = selected && buildingFor(selected)
     collect.hidden = !refinery
+    reinforcedOption.hidden = building !== 'extractor' || Boolean(extractor)
 
     if (!selected) {
       setText(detail, statusMessages.terrain)
@@ -74,16 +82,15 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
       return
     }
 
-    const extractor = extractorAt(colony, selected)
     if (extractor) {
       const amount = availableOre(extractor, Date.now())
-      setText(detail, `Extracteur · ${amount} / ${extractorCapacity} en réserve.`)
+      const name = extractor.reinforced ? 'Extracteur renforcé' : 'Extracteur'
+      setText(detail, `${name} · ${amount} / ${extractorCapacity} en réserve.`)
       setPrimary('Récolter le minerai', amount > 0 ? 'harvest' : undefined)
       return
     }
 
     const block = constructionBlock(colony, selected)
-    const building = buildingFor(selected)
     setText(detail, block ? statusMessages[block]
       : building === 'refinery'
         ? `Raffinerie · ${recipeOre} minerais → 1 alliage en ${refiningTimeMs / 1000} s.`
@@ -91,6 +98,15 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     const label = building === 'refinery' ? `Construire la raffinerie · ${refineryCost} minerais`
       : building === 'extractor' ? `Construire l’extracteur · ${extractorCost} minerais` : 'Construire'
     setPrimary(label, block ? undefined : 'build')
+
+    if (building === 'extractor') {
+      const reinforcedBlock = constructionBlock(colony, selected, 'reinforced-extractor')
+      const cost = `${reinforcedOreCost} minerais + ${reinforcedAlloyCost} alliages`
+      const production = `${reinforcedOrePerCycle} minerais toutes les ${productionIntervalMs / 1000} s`
+      const explanation = reinforcedBlock ? ` ${statusMessages[reinforcedBlock]}` : ''
+      setText(reinforcedDetail, `${cost} · ${production}.${explanation}`)
+      reinforcedButton.disabled = pending || Boolean(reinforcedBlock)
+    }
   }
 
   function show(next: Colony): void {
@@ -109,6 +125,7 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
       alloy.textContent = '—'
       setPrimary('Construire')
       collect.hidden = true
+      reinforcedOption.hidden = true
       setText(detail, 'Sauvegarde locale indisponible. Rechargez la page pour réessayer.')
     }
   }
@@ -123,7 +140,8 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
       show(result.colony)
       const { outcome, amount } = result
       if (outcome === 'built') {
-        const name = buildingFor(action.cell) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
+        const name = action.kind === 'build-reinforced' ? 'Extracteur renforcé construit'
+          : buildingFor(action.cell) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
         feedback.textContent = `${name} sur la case (${action.cell.q}, ${action.cell.r}).`
       } else if (outcome === 'harvested') {
         feedback.textContent = amount === 1 ? '1 minerai ajouté au stock.' : `${amount} minerais ajoutés au stock.`
@@ -148,6 +166,7 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     if (primaryAction) void run(primaryAction)
   })
   collect.addEventListener('click', () => { void run('collect') })
+  reinforcedButton.addEventListener('click', () => { void run('build-reinforced') })
   channel?.addEventListener('message', () => { void refresh() })
   window.addEventListener('focus', () => { void refresh() })
   // Production is calculated from timestamps, so this timer only refreshes the display.

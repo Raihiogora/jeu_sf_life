@@ -15,11 +15,17 @@ Une raffinerie coûte 15 minerais et se construit sur une case **Plaine** libre,
 
 Le bouton **Raffiner** débite immédiatement 5 minerais et lance un lot de 10 secondes. Le bouton **Récupérer l’alliage** ajoute 1 alliage au stock lorsque le lot est terminé. Chaque raffinerie traite un lot à la fois. Il faut récupérer l’alliage avant d’en lancer un autre.
 
+## Extracteur renforcé
+
+L’extracteur renforcé se construit sur une case **Roche** libre pour 10 minerais et 2 alliages. Les deux ressources sont débitées à la construction. Un losange violet le repère sur la carte. Sur la graine du prototype, la case `(-4, -5)` est une roche proche de l’emplacement d’exemple de l’extracteur de base.
+
+Il produit deux minerais par cycle de cinq secondes, avec une réserve de 20 minerais. La récolte transfère toute la réserve au stock. Le temps écoulé avant la fin du cycle est conservé si la réserve n’était pas pleine. La production pendant la fermeture du jeu s’arrête quand la réserve est pleine.
+
 ## Sauvegarde
 
 Le jeu enregistre automatiquement les constructions, les récoltes, les lancements de lot et les récupérations d’alliage confirmés dans IndexedDB. La sauvegarde est propre à l’adresse du jeu, y compris le port, et au profil de navigateur. Effacer les données du site efface la colonie. Le panneau signale une erreur si la sauvegarde est indisponible ou si l’écriture échoue.
 
-La base `jeu-sf-life` utilise un schéma versionné. L’emplacement de sauvegarde est associé à la graine de la carte. Il contient les stocks de minerai et d’alliage, les coordonnées axiales des bâtiments, le point de départ de production des extracteurs et l’heure de fin des lots de raffinage. Au chargement d’une sauvegarde v0.2, le stock de minerai et les extracteurs sont repris, avec un stock d’alliage à zéro et aucune raffinerie. Une fois la base mise à niveau par la v0.3, ouvrir la partie avec cette version ou une version compatible. Le terrain reste calculé à partir de la graine et des coordonnées.
+La base `jeu-sf-life` utilise un schéma versionné. L’emplacement de sauvegarde est associé à la graine de la carte. Il contient les stocks de minerai et d’alliage, les coordonnées axiales des bâtiments, le point de départ de production des extracteurs et l’heure de fin des lots de raffinage. Au chargement d’une sauvegarde v0.2, le stock de minerai et les extracteurs sont repris, avec un stock d’alliage à zéro et aucune raffinerie. La v0.4 conserve les stocks, les bâtiments et les lots de la v0.3. Les extracteurs issus des anciennes sauvegardes gardent leur production d’un minerai par cycle. Après la mise à niveau de la base, ouvrir la partie avec la v0.4 ou une version compatible. Le terrain reste calculé à partir de la graine et des coordonnées.
 
 Les opérations relisent la sauvegarde et appliquent les règles dans la même transaction IndexedDB. Deux onglets ne peuvent donc pas dépenser le même stock, occuper deux fois une case, récolter deux fois la même réserve ou récupérer deux fois le même alliage. Les onglets se signalent les écritures pour mettre leur affichage à jour.
 

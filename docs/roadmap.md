@@ -20,6 +20,7 @@
 ## Phase 2 — Planète constructible
 - [x] Livrer le jalon v0.2 avec un extracteur sur la roche, la production de minerai, la récolte et la sauvegarde locale.
 - [x] Livrer le jalon v0.3 avec une raffinerie, une recette d’alliage et la sauvegarde des lots.
+- [x] Livrer le jalon v0.4 avec un extracteur renforcé construit à partir de minerai et d’alliage.
 - [ ] Biomes, reliefs et ressources.
 - [ ] Bâtiments, coûts et première production.
 - [ ] Sauvegarde SQLite et chargement.
