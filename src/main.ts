@@ -122,7 +122,7 @@ async function startMap(): Promise<void> {
     render()
   }
 
-  const selectColonyCell = connectColonyPanel(element('colony-panel'), (extractors) => {
+  const selectColonyCell = connectColonyPanel(element('colony-panel'), ({ extractors, refineries }) => {
     buildings.clear()
     for (const { cell } of extractors) {
       const { x, y } = axialToPixel(cell, cellSize)
@@ -130,6 +130,15 @@ async function startMap(): Promise<void> {
         .fill(0xfbd78a)
         .stroke({ color: 0x131c26, width: 2 })
       buildings.circle(x, y, 2).fill(0x131c26)
+    }
+    for (const { cell } of refineries) {
+      const { x, y } = axialToPixel(cell, cellSize)
+      buildings.roundRect(x - 7, y - 7, 14, 14, 2)
+        .fill(0x9ad9ee)
+        .stroke({ color: 0x131c26, width: 2 })
+      buildings.moveTo(x - 4, y + 3).lineTo(x + 4, y + 3)
+        .moveTo(x - 4, y - 2).lineTo(x + 4, y - 2)
+        .stroke({ color: 0x131c26, width: 1.5 })
     }
     render()
   })

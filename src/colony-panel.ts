@@ -1,43 +1,76 @@
 import {
-  availableOre, constructionBlock, extractorAt, extractorCapacity, extractorCost, productionIntervalMs,
+  availableOre, buildingFor, constructionBlock, extractorAt, extractorCapacity, extractorCost,
+  productionIntervalMs, recipeOre, refineryAt, refineryCost, refiningTimeMs,
 } from './colony.ts'
-import type { Colony, ColonyAction, ColonyOutcome, Extractor } from './colony.ts'
+import type { Colony, ColonyAction, ColonyOutcome } from './colony.ts'
 import { openColonySave, readColony, saveAction } from './colony-save.ts'
 import type { Axial } from './hex.ts'
 
-const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested'>, string> = {
+const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'refining' | 'collected'>, string> = {
   outside: 'Choisissez une case de la carte.',
-  terrain: 'Les extracteurs se construisent sur la roche.',
-  occupied: 'Cette case possède déjà un extracteur.',
+  terrain: 'Construisez un extracteur sur la roche ou une raffinerie en plaine.',
+  occupied: 'Cette case possède déjà un bâtiment.',
   stock: 'Votre stock de minerai est insuffisant.',
   empty: 'Il n’y a pas encore de minerai à récolter.',
+  'no-refinery': 'Cette case ne possède pas de raffinerie.',
+  busy: 'Récupérez l’alliage du lot en cours avant de relancer la raffinerie.',
+  waiting: 'Il n’y a pas encore d’alliage à récupérer.',
 }
 
-export function connectColonyPanel(panel: HTMLElement, drawExtractors: (extractors: Extractor[]) => void) {
-  const stock = panel.querySelector<HTMLOutputElement>('#ore-stock')!
+function setText(node: HTMLElement, value: string): void {
+  if (node.textContent !== value) node.textContent = value
+}
+
+export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: Colony) => void) {
+  const ore = panel.querySelector<HTMLOutputElement>('#ore-stock')!
+  const alloy = panel.querySelector<HTMLOutputElement>('#alloy-stock')!
   const detail = panel.querySelector<HTMLElement>('#colony-detail')!
   const button = panel.querySelector<HTMLButtonElement>('#colony-action')!
+  const collect = panel.querySelector<HTMLButtonElement>('#collect-alloy')!
   const feedback = panel.querySelector<HTMLElement>('#colony-feedback')!
-  const costLabel = `Construire · ${extractorCost} minerai`
   const format = new Intl.NumberFormat('fr-FR')
   const database = openColonySave()
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('jeu-sf-life-colony') : undefined
   let colony: Colony | undefined
   let selected: Axial | undefined
+  let primaryAction: ColonyAction['kind'] | undefined
   let pending = false
 
-  function setText(node: HTMLElement, value: string): void {
-    if (node.textContent !== value) node.textContent = value
+  function setPrimary(label: string, kind?: ColonyAction['kind']): void {
+    setText(button, label)
+    primaryAction = kind
+    button.disabled = pending || kind === undefined
   }
 
   function render(): void {
     if (!colony) return
+    setText(ore, format.format(colony.ore))
+    setText(alloy, format.format(colony.alloy))
+    const refinery = selected && refineryAt(colony, selected)
+    collect.hidden = !refinery
 
-    setText(stock, format.format(colony.ore))
     if (!selected) {
-      setText(detail, 'Sélectionnez une case de roche pour construire un extracteur.')
-      setText(button, costLabel)
-      button.disabled = true
+      setText(detail, statusMessages.terrain)
+      setPrimary('Construire')
+      return
+    }
+
+    if (refinery) {
+      const secondsLeft = refinery.readyAt === undefined
+        ? undefined
+        : Math.max(0, Math.ceil((refinery.readyAt - Date.now()) / 1000))
+      const ready = secondsLeft === 0
+      collect.disabled = pending || !ready
+      setPrimary(`Raffiner · ${recipeOre} minerais`,
+        secondsLeft === undefined && colony.ore >= recipeOre ? 'refine' : undefined)
+      if (ready) {
+        setText(detail, 'Raffinerie · 1 alliage à récupérer.')
+      } else if (secondsLeft !== undefined) {
+        setText(detail, `Raffinerie · Transformation en cours (${secondsLeft} s).`)
+      } else {
+        const recipe = `Raffinerie · ${recipeOre} minerais → 1 alliage en ${refiningTimeMs / 1000} s.`
+        setText(detail, colony.ore < recipeOre ? `${recipe} ${statusMessages.stock}` : recipe)
+      }
       return
     }
 
@@ -45,22 +78,24 @@ export function connectColonyPanel(panel: HTMLElement, drawExtractors: (extracto
     if (extractor) {
       const amount = availableOre(extractor, Date.now())
       setText(detail, `Extracteur · ${amount} / ${extractorCapacity} en réserve.`)
-      setText(button, 'Récolter le minerai')
-      button.disabled = pending || amount === 0
+      setPrimary('Récolter le minerai', amount > 0 ? 'harvest' : undefined)
       return
     }
 
     const block = constructionBlock(colony, selected)
-    setText(detail, block
-      ? statusMessages[block]
-      : `Extracteur · 1 minerai toutes les ${productionIntervalMs / 1000} s.`)
-    setText(button, costLabel)
-    button.disabled = pending || Boolean(block)
+    const building = buildingFor(selected)
+    setText(detail, block ? statusMessages[block]
+      : building === 'refinery'
+        ? `Raffinerie · ${recipeOre} minerais → 1 alliage en ${refiningTimeMs / 1000} s.`
+        : `Extracteur · 1 minerai toutes les ${productionIntervalMs / 1000} s.`)
+    const label = building === 'refinery' ? `Construire la raffinerie · ${refineryCost} minerais`
+      : building === 'extractor' ? `Construire l’extracteur · ${extractorCost} minerais` : 'Construire'
+    setPrimary(label, block ? undefined : 'build')
   }
 
   function show(next: Colony): void {
     colony = next
-    drawExtractors(next.extractors)
+    drawBuildings(next)
     render()
   }
 
@@ -70,31 +105,36 @@ export function connectColonyPanel(panel: HTMLElement, drawExtractors: (extracto
     } catch (error) {
       console.error(error)
       colony = undefined
-      stock.textContent = '—'
-      button.disabled = true
+      ore.textContent = '—'
+      alloy.textContent = '—'
+      setPrimary('Construire')
+      collect.hidden = true
       setText(detail, 'Sauvegarde locale indisponible. Rechargez la page pour réessayer.')
     }
   }
 
-  button.addEventListener('click', async () => {
+  async function run(kind: ColonyAction['kind']): Promise<void> {
     if (!colony || !selected || pending) return
-    const kind = extractorAt(colony, selected) ? 'harvest' : 'build'
     const action: ColonyAction = { kind, cell: selected }
     pending = true
     render()
     try {
       const result = await saveAction(await database, action)
       show(result.colony)
-      if (result.outcome === 'built') {
-        feedback.textContent = `Extracteur construit sur la case (${action.cell.q}, ${action.cell.r}).`
-      } else if (result.outcome === 'harvested') {
-        feedback.textContent = result.amount === 1
-          ? '1 minerai ajouté au stock.'
-          : `${result.amount} minerais ajoutés au stock.`
+      const { outcome, amount } = result
+      if (outcome === 'built') {
+        const name = buildingFor(action.cell) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
+        feedback.textContent = `${name} sur la case (${action.cell.q}, ${action.cell.r}).`
+      } else if (outcome === 'harvested') {
+        feedback.textContent = amount === 1 ? '1 minerai ajouté au stock.' : `${amount} minerais ajoutés au stock.`
+      } else if (outcome === 'refining') {
+        feedback.textContent = 'Transformation lancée.'
+      } else if (outcome === 'collected') {
+        feedback.textContent = '1 alliage ajouté au stock.'
       } else {
-        feedback.textContent = statusMessages[result.outcome]
+        feedback.textContent = statusMessages[outcome]
       }
-      if (result.amount > 0) channel?.postMessage('updated')
+      if (amount > 0) channel?.postMessage('updated')
     } catch (error) {
       console.error(error)
       feedback.textContent = 'Échec de la sauvegarde. Réessayez.'
@@ -102,13 +142,17 @@ export function connectColonyPanel(panel: HTMLElement, drawExtractors: (extracto
       pending = false
       render()
     }
-  })
+  }
 
+  button.addEventListener('click', () => {
+    if (primaryAction) void run(primaryAction)
+  })
+  collect.addEventListener('click', () => { void run('collect') })
   channel?.addEventListener('message', () => { void refresh() })
   window.addEventListener('focus', () => { void refresh() })
   // Production is calculated from timestamps, so this timer only refreshes the display.
   window.setInterval(() => {
-    if (colony && selected && extractorAt(colony, selected)) render()
+    if (colony && selected && (extractorAt(colony, selected) || refineryAt(colony, selected))) render()
   }, 250)
 
   void refresh()
