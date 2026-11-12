@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
+import { scheduleBackups } from './backups.ts'
 import { databasePath } from './config.ts'
 import { apiPath, createGameApi } from './game-http.ts'
 import { openGameStore } from './game-store.ts'
@@ -13,7 +14,9 @@ await stat(resolve(dist, 'index.html')).catch(() => {
   throw new Error('Lancez npm run build avant npm start.')
 })
 
-const store = openGameStore(databasePath())
+const path = databasePath()
+const store = openGameStore(path)
+const stopBackups = scheduleBackups(path, store)
 const api = createGameApi(store)
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -47,7 +50,10 @@ const server = createServer((request, response) => {
   if (path) void api(request, response, path)
   else void serveClient(request, response)
 })
-server.once('close', () => store.close())
+server.once('close', () => {
+  stopBackups()
+  store.close()
+})
 server.listen(port, '127.0.0.1', () => console.log(`Jeu SF Life · http://127.0.0.1:${port}/`))
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close())

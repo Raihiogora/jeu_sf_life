@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Colony, ColonyAction, Extractor, Refinery } from '../src/colony.ts'
+import { mapRadius } from '../src/colony.ts'
+import type { Colony, ColonyAction, Extractor, Refinery, TerrainLookup } from '../src/colony.ts'
+import { defaultSeed } from '../src/terrain.ts'
 import { cellKey } from '../src/game-api.ts'
 import type { ActionRequest } from '../src/game-api.ts'
 import type { Axial } from '../src/hex.ts'
-import { GameConflict } from './game-store.ts'
+import { GameConflict, surfaceTerrain } from './game-store.ts'
 import type { GameStore } from './game-store.ts'
 
 const maxJsonBytes = 256 * 1024
@@ -42,13 +44,13 @@ function parseCommand(value: unknown): ActionRequest {
   return { id: value.id, action: { kind: value.action.kind as ColonyAction['kind'], cell: parseCell(value.action.cell) } }
 }
 
-function parseLegacy(value: unknown, store: GameStore): Colony {
-  if (!isRecord(value) || value.seed !== store.map.seed || !isRecord(value.colony)) {
+function parseLegacy(value: unknown, seed: number, radius: number, terrainLookup: TerrainLookup): Colony {
+  if (!isRecord(value) || value.seed !== seed || !isRecord(value.colony)) {
     throw new HttpError(400, 'La sauvegarde ne correspond pas à la graine de cette carte.')
   }
   const { ore, alloy = 0, extractors, refineries = [] } = value.colony
   if (!isCounter(ore) || !isCounter(alloy) || !Array.isArray(extractors) || !Array.isArray(refineries)
-    || extractors.length + refineries.length > store.map.cells.length) {
+    || extractors.length + refineries.length > 1 + 3 * radius * (radius + 1)) {
     throw new HttpError(400, 'Sauvegarde locale invalide.')
   }
 
@@ -57,7 +59,7 @@ function parseLegacy(value: unknown, store: GameStore): Colony {
     if (!isRecord(value)) throw new HttpError(400, 'Bâtiment invalide.')
     const cell = parseCell(value.cell)
     const key = cellKey(cell)
-    if (used.has(key) || store.terrainLookup(cell) !== terrain) {
+    if (used.has(key) || terrainLookup(cell) !== terrain) {
       throw new HttpError(400, 'La sauvegarde contient un bâtiment mal placé.')
     }
     used.add(key)
@@ -119,19 +121,49 @@ export function createGameApi(store: GameStore) {
       if (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(request.headers.host ?? '')) {
         throw new HttpError(403, 'Adresse du serveur non autorisée.')
       }
-      if (request.method === 'GET' && path === '/api/map') {
-        sendJson(response, 200, store.map)
-      } else if (request.method === 'GET' && path === '/api/colony') {
-        sendJson(response, 200, store.read())
-      } else if (request.method === 'POST' && path === '/api/actions') {
-        sendJson(response, 200, store.run(parseCommand(await readJson(request))))
-      } else if (request.method === 'POST' && path === '/api/import') {
-        sendJson(response, 200, store.importColony(parseLegacy(await readJson(request), store)))
+      if (path === '/api/planets') {
+        if (request.method === 'GET') {
+          sendJson(response, 200, store.list())
+        } else if (request.method === 'POST') {
+          const body = await readJson(request)
+          const name = isRecord(body) && typeof body.name === 'string' ? body.name.trim() : ''
+          if (!name || name.length > 80 || /[\u0000-\u001f]/.test(name)) {
+            throw new HttpError(400, 'Saisissez un nom de planète de 1 à 80 caractères.')
+          }
+          const legacy = isRecord(body) && body.legacy !== undefined
+            ? parseLegacy(body.legacy, defaultSeed, mapRadius, surfaceTerrain(defaultSeed, mapRadius))
+            : undefined
+          sendJson(response, 201, store.create(name, legacy))
+        } else {
+          response.setHeader('Allow', 'GET, POST')
+          throw new HttpError(405, 'Méthode non autorisée.')
+        }
+        return
+      }
+
+      const route = /^\/api\/planets\/([1-9]\d*)\/(map|colony|actions|import)$/.exec(path)
+      if (!route) throw new HttpError(404, 'Route inconnue.')
+      const id = Number(route[1])
+      const planet = Number.isSafeInteger(id) ? store.planet(id) : undefined
+      if (!planet) throw new HttpError(404, 'Cette planète est introuvable.')
+
+      const resource = route[2]
+      const method = resource === 'map' || resource === 'colony' ? 'GET' : 'POST'
+      if (request.method !== method) {
+        response.setHeader('Allow', method)
+        throw new HttpError(405, 'Méthode non autorisée.')
+      }
+
+      if (resource === 'map') {
+        sendJson(response, 200, planet.map())
+      } else if (resource === 'colony') {
+        sendJson(response, 200, planet.read())
+      } else if (resource === 'actions') {
+        sendJson(response, 200, planet.run(parseCommand(await readJson(request))))
       } else {
-        const allowed = path === '/api/map' || path === '/api/colony' ? 'GET'
-          : path === '/api/actions' || path === '/api/import' ? 'POST' : undefined
-        if (allowed) response.setHeader('Allow', allowed)
-        sendJson(response, allowed ? 405 : 404, { error: allowed ? 'Méthode non autorisée.' : 'Route inconnue.' })
+        const { seed, radius } = planet.summary
+        const saved = parseLegacy(await readJson(request), seed, radius, planet.terrainLookup)
+        sendJson(response, 200, planet.importColony(saved))
       }
     } catch (error) {
       if (response.destroyed) return

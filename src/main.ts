@@ -4,6 +4,7 @@ import type { Axial, Point } from './hex.ts'
 import { terrainTypes } from './terrain.ts'
 import { cellKey } from './game-api.ts'
 import { loadSurface } from './colony-save.ts'
+import { startPlanetMenu } from './planet-menu.ts'
 import { connectColonyPanel } from './colony-panel.ts'
 import './style.css'
 
@@ -39,14 +40,16 @@ for (const { label, color } of Object.values(terrainTypes)) {
   legend.append(item)
 }
 
-async function startMap(): Promise<void> {
-  const surface = await loadSurface().catch((error: unknown) => {
+async function startMap(id: number): Promise<void> {
+  const surface = await loadSurface(id).catch((error: unknown) => {
     console.error(error)
-    message.textContent = 'Carte indisponible. Vérifiez que le serveur du jeu est démarré, puis rechargez la page.'
+    message.textContent = 'Carte indisponible. Vérifiez que le serveur du jeu est démarré ou revenez au menu.'
   })
   if (!surface) return
 
-  const { seed, radius, cells } = surface
+  const { seed, radius, cells, name } = surface
+  element('planet-heading').textContent = name
+  document.title = `${name} · Jeu SF Life`
   const terrainByCell = new Map(cells.map((cell) => [cellKey(cell), cell.kind]))
   const lookupTerrain = (cell: Axial) => terrainByCell.get(cellKey(cell))
   element('cell-count').textContent = `${numberFormat.format(cells.length)} hexagones`
@@ -132,7 +135,7 @@ async function startMap(): Promise<void> {
     render()
   }
 
-  const selectColonyCell = connectColonyPanel(element('colony-panel'), seed, lookupTerrain, ({ extractors, refineries }) => {
+  const selectColonyCell = connectColonyPanel(element('colony-panel'), surface, lookupTerrain, ({ extractors, refineries }) => {
     buildings.clear()
     for (const { cell, reinforced } of extractors) {
       const { x, y } = axialToPixel(cell, cellSize)
@@ -265,7 +268,19 @@ async function startMap(): Promise<void> {
   reset.disabled = false
 }
 
-startMap().catch((error: unknown) => {
-  console.error(error)
-  message.textContent = 'Impossible d’afficher la carte. Vérifiez que WebGL est disponible dans votre navigateur.'
-})
+const requestedPlanet = new URLSearchParams(window.location.search).get('planet')
+const planetId = Number(requestedPlanet)
+if (Number.isSafeInteger(planetId) && planetId > 0) {
+  element('planet-game').hidden = false
+  void startMap(planetId).catch((error: unknown) => {
+    console.error(error)
+    message.textContent = 'Impossible d’afficher la carte. Vérifiez que WebGL est disponible dans votre navigateur.'
+  })
+} else {
+  const menu = element('planet-menu')
+  menu.hidden = false
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) window.location.reload()
+  })
+  void startPlanetMenu(menu)
+}

@@ -5,7 +5,8 @@ import {
 } from './colony.ts'
 import type { Colony, ColonyAction, ColonyOutcome, TerrainLookup } from './colony.ts'
 import { importColony, readColony, readLegacyColony, saveAction } from './colony-save.ts'
-import type { ColonySnapshot } from './game-api.ts'
+import type { ColonySnapshot, PlanetSummary } from './game-api.ts'
+import { defaultSeed } from './terrain.ts'
 import type { Axial } from './hex.ts'
 
 const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'refining' | 'collected'>, string> = {
@@ -25,7 +26,7 @@ function setText(node: HTMLElement, value: string): void {
 }
 
 export function connectColonyPanel(
-  panel: HTMLElement, seed: number, terrain: TerrainLookup, drawBuildings: (colony: Colony) => void,
+  panel: HTMLElement, planet: PlanetSummary, terrain: TerrainLookup, drawBuildings: (colony: Colony) => void,
 ) {
   const ore = panel.querySelector<HTMLOutputElement>('#ore-stock')!
   const alloy = panel.querySelector<HTMLOutputElement>('#alloy-stock')!
@@ -37,12 +38,16 @@ export function connectColonyPanel(
   const reinforcedButton = panel.querySelector<HTMLButtonElement>('#reinforced-action')!
   const importButton = panel.querySelector<HTMLButtonElement>('#import-colony')!
   const feedback = panel.querySelector<HTMLElement>('#colony-feedback')!
+  const { id, seed } = planet
+  const saveIndicator = document.getElementById('save-indicator')!
+  const quit = document.getElementById('quit-planet')!
   const format = new Intl.NumberFormat('fr-FR')
-  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('jeu-sf-life-colony') : undefined
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`jeu-sf-life-colony-${id}`) : undefined
   let colony: Colony | undefined
   let selected: Axial | undefined
   let primaryAction: ColonyAction['kind'] | undefined
   let pending = false
+  let saveFailed = false
   let revision = -1
   let clockOffset = 0
   let legacy: unknown
@@ -55,6 +60,8 @@ export function connectColonyPanel(
 
   function render(): void {
     if (!colony) return
+    setText(saveIndicator, pending ? 'Enregistrement…' : saveFailed ? 'Sauvegarde à vérifier' : 'Enregistré')
+    quit.setAttribute('aria-disabled', String(pending))
     importButton.hidden = !legacy || revision !== 0
     importButton.disabled = pending
     setText(ore, format.format(colony.ore))
@@ -121,6 +128,7 @@ export function connectColonyPanel(
   function show(snapshot: ColonySnapshot): void {
     if (snapshot.revision < revision) return
     clockOffset = snapshot.serverTime - performance.now()
+    saveFailed = false
     if (!colony || snapshot.revision !== revision) {
       colony = snapshot.colony
       revision = snapshot.revision
@@ -131,13 +139,16 @@ export function connectColonyPanel(
 
   async function refresh(): Promise<void> {
     try {
-      show(await readColony())
+      show(await readColony(id))
     } catch (error) {
       console.error(error)
+      saveFailed = true
       if (colony) {
+        render()
         setText(feedback, 'Le serveur est indisponible. Réessayez dans un instant.')
         return
       }
+      setText(saveIndicator, 'Sauvegarde indisponible')
       ore.textContent = '—'
       alloy.textContent = '—'
       setPrimary('Construire')
@@ -153,7 +164,7 @@ export function connectColonyPanel(
     pending = true
     render()
     try {
-      const result = await saveAction(action)
+      const result = await saveAction(id, action)
       show(result)
       const { outcome, amount } = result
       if (outcome === 'built') {
@@ -172,6 +183,7 @@ export function connectColonyPanel(
       if (amount > 0) channel?.postMessage('updated')
     } catch (error) {
       console.error(error)
+      saveFailed = true
       feedback.textContent = 'Échec de la sauvegarde. Réessayez.'
     } finally {
       pending = false
@@ -189,7 +201,7 @@ export function connectColonyPanel(
     pending = true
     render()
     try {
-      show(await importColony(seed, legacy))
+      show(await importColony(id, seed, legacy))
       setText(feedback, 'Sauvegarde du navigateur importée dans SQLite.')
       channel?.postMessage('updated')
     } catch (error) {
@@ -207,11 +219,16 @@ export function connectColonyPanel(
     if (colony && selected && (extractorAt(colony, selected) || refineryAt(colony, selected))) render()
   }, 250)
 
+  quit.addEventListener('click', (event) => {
+    if (pending) event.preventDefault()
+  })
   void refresh()
-  void readLegacyColony(seed).then((saved) => {
-    legacy = saved
-    render()
-  }).catch((error: unknown) => console.warn('Sauvegarde du navigateur indisponible.', error))
+  if (seed === defaultSeed) {
+    void readLegacyColony(seed).then((saved) => {
+      legacy = saved
+      render()
+    }).catch((error: unknown) => console.warn('Sauvegarde du navigateur indisponible.', error))
+  }
   return (cell?: Axial) => {
     selected = cell
     feedback.textContent = ''
