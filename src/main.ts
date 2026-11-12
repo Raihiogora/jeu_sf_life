@@ -70,10 +70,11 @@ async function startMap(id: number): Promise<void> {
   const world = new Container()
   const terrain = new Graphics()
   const selection = new Graphics()
+  const foundation = new Graphics()
   const buildings = new Graphics()
   const reticle = new Graphics()
   app.stage.eventMode = 'none'
-  world.addChild(terrain, selection, buildings)
+  world.addChild(terrain, foundation, selection, buildings)
   app.stage.addChild(world, reticle)
   map.append(app.canvas)
   app.canvas.setAttribute('aria-hidden', 'true')
@@ -135,8 +136,22 @@ async function startMap(id: number): Promise<void> {
     render()
   }
 
-  const selectColonyCell = connectColonyPanel(element('colony-panel'), surface, lookupTerrain, ({ extractors, refineries }) => {
+  const selectColonyCell = connectColonyPanel(element('colony-panel'), surface, lookupTerrain, ({ extractors, refineries, headquarters }) => {
     buildings.clear()
+    for (const cell of headquarters ?? []) {
+      buildings.poly(hexCorners(axialToPixel(cell, cellSize), cellSize - 1.1))
+        .fill({ color: 0x9ce3ce, alpha: 0.34 })
+        .stroke({ color: 0xb6ffe5, width: 2 })
+    }
+    if (headquarters) {
+      const { x, y } = axialToPixel(headquarters[0], cellSize)
+      buildings.roundRect(x - 7, y - 7, 14, 14, 2)
+        .fill(0xb6ffe5).stroke({ color: 0x10251f, width: 2 })
+      buildings.moveTo(x - 3, y - 4).lineTo(x - 3, y + 4)
+        .moveTo(x + 3, y - 4).lineTo(x + 3, y + 4)
+        .moveTo(x - 3, y).lineTo(x + 3, y)
+        .stroke({ color: 0x10251f, width: 1.5 })
+    }
     for (const { cell, reinforced } of extractors) {
       const { x, y } = axialToPixel(cell, cellSize)
       buildings.poly([x, y - 8, x + 8, y, x, y + 8, x - 8, y])
@@ -157,6 +172,14 @@ async function startMap(id: number): Promise<void> {
       buildings.moveTo(x - 4, y + 3).lineTo(x + 4, y + 3)
         .moveTo(x - 4, y - 2).lineTo(x + 4, y - 2)
         .stroke({ color: 0x131c26, width: 1.5 })
+    }
+    render()
+  }, (cells) => {
+    foundation.clear()
+    for (const cell of cells) {
+      foundation.poly(hexCorners(axialToPixel(cell, cellSize), cellSize - 2.5))
+        .fill({ color: 0x9ce3ce, alpha: 0.24 })
+        .stroke({ color: 0x9ce3ce, width: 3 })
     }
     render()
   })

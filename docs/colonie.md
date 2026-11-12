@@ -1,5 +1,11 @@
 # Colonie et raffinage
 
+## Maison mère
+
+La première construction d’une planète vierge est la maison mère. Choisir trois hexagones libres de terre ferme qui se touchent deux à deux. Les plaines, les plateaux et les roches peuvent accueillir la maison mère. La sélection est indiquée sur la carte et peut être modifiée avant confirmation.
+
+La maison mère est gratuite. Le serveur enregistre les trois cases ensemble et celles-ci deviennent occupées. Les colonies déjà construites avant la v0.7 conservent leurs bâtiments et restent jouables.
+
 ## Boucle de jeu
 
 1. Sélectionner une case **Roche** libre, par exemple `(-5, -4)`.

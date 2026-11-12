@@ -94,3 +94,4 @@ dd { margin: 0; }
 @media (max-width: 680px) {
   .planet-menu-grid { grid-template-columns: 1fr; }
 }
+#foundation-prompt { position: absolute; z-index: 2; top: 12px; left: 12px; max-width: calc(100% - 24px); margin: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: #141f2a; color: var(--accent); font-size: .82rem; pointer-events: none; }
