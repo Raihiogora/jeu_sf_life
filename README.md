@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **v0.2** — Carte hexagonale interactive avec construction, production et sauvegarde locale.
+> **v0.3** — Carte hexagonale interactive avec extraction de minerai, raffinage en alliage et sauvegarde locale.
 
 ## Vision
 
@@ -22,7 +22,7 @@ Le jeu associe :
 - [Architecture technique](docs/architecture.md)
 - [Génération procédurale](docs/generation.md)
 - [Feuille de route](docs/roadmap.md)
-- [Colonie v0.2](docs/colonie.md)
+- [Colonie et raffinage](docs/colonie.md)
 
 ## Principes
 
@@ -56,6 +56,10 @@ Sélectionner une case **Roche** et utiliser le bouton **Construire** dans le pa
 
 Le stock initial est de 20 minerais. Un extracteur coûte 10 minerais et en produit un toutes les 5 secondes, jusqu’à 20 en réserve. Le bouton **Récolter le minerai** transfère sa réserve au stock. Recharger la page et sélectionner la même case pour retrouver l’extracteur. Utiliser la même adresse et le même profil de navigateur pour reprendre la partie.
 
+## Raffiner le minerai
+
+Construire une raffinerie sur une case **Plaine** libre, par exemple `(q = -3, r = 0)`, pour 15 minerais. Sélectionner la raffinerie, puis utiliser **Raffiner** pour transformer 5 minerais en 1 alliage. Après 10 secondes, utiliser **Récupérer l’alliage** pour l’ajouter au stock. Un lot lancé reste disponible après rechargement, même si sa transformation se termine pendant la fermeture du jeu.
+
 ## Tester et compiler
 
 ```sh
@@ -64,7 +68,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production et de récolte. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
+`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production, de récolte et de raffinage. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
 
 ## Carte v0.1
 

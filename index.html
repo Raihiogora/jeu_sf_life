@@ -11,7 +11,7 @@
     <main class="shell">
       <header class="page-header">
         <div>
-          <p class="brand">Jeu SF Life <span>v0.2</span></p>
+          <p class="brand">Jeu SF Life <span>v0.3</span></p>
           <h1>Carte du terrain</h1>
         </div>
         <div class="map-data">
@@ -43,9 +43,11 @@
           </section>
           <section id="colony-panel">
             <h2>Colonie</h2>
-            <div class="stock"><span>Stock de minerai</span><output id="ore-stock">—</output></div>
+            <div class="stock"><span id="ore-label">Minerai</span><output id="ore-stock" aria-labelledby="ore-label">—</output></div>
+            <div class="stock"><span id="alloy-label">Alliage</span><output id="alloy-stock" aria-labelledby="alloy-label">—</output></div>
             <p id="colony-detail">Chargement de la sauvegarde…</p>
             <button id="colony-action" type="button" aria-describedby="colony-detail" disabled>Construire</button>
+            <button id="collect-alloy" type="button" aria-describedby="colony-detail" hidden disabled>Récupérer l’alliage</button>
             <p id="colony-feedback" role="status"></p>
           </section>
           <section>
