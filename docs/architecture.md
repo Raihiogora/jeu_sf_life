@@ -1,18 +1,18 @@
 # Architecture technique envisagée
 
-> **Proposition à discuter, pas encore décision définitive.**
+> **La v0.5 utilise TypeScript et Node.js.** Les autres systèmes décrits ci-dessous restent des pistes d’architecture.
 
 ## Pile possible
 
-| Responsabilité | Proposition |
+| Responsabilité | Pile v0.5 |
 | --- | --- |
-| Interface web | TypeScript + PixiJS (rendu 2D) |
-| API et simulation | Python + FastAPI |
+| Interface web | TypeScript + Vite + PixiJS |
+| API et simulation | Node.js + règles TypeScript partagées |
 | Base de données | SQLite |
-| Configuration | JSON ou YAML |
-| Tests | pytest pour le moteur Python |
+| Paramètres | Règles TypeScript et chemin SQLite configurable |
+| Tests | Tests Node.js des règles et de l’API SQLite |
 
-**Alternative crédible :** utiliser TypeScript/Node.js pour le moteur et l'interface, afin de conserver un seul langage.
+Voir le [fonctionnement du serveur v0.5](backend.md).
 
 ## Responsabilités du moteur
 

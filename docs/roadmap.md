@@ -23,8 +23,9 @@
 - [x] Livrer le jalon v0.4 avec un extracteur renforcé construit à partir de minerai et d’alliage.
 - [ ] Biomes, reliefs et ressources.
 - [ ] Bâtiments, coûts et première production.
-- [ ] Sauvegarde SQLite et chargement.
-- [ ] Tests des règles principales.
+- [x] Sauvegarde SQLite, chargement et import de la colonie locale.
+- [x] Génération de la carte par le serveur Node.js et transmission au navigateur.
+- [x] Tests des règles et du parcours de sauvegarde via l’API.
 
 **Livrable :** une petite colonie persistante.
 

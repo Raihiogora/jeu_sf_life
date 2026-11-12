@@ -3,8 +3,9 @@ import {
   productionIntervalMs, recipeOre, refineryAt, refineryCost, refiningTimeMs,
   reinforcedAlloyCost, reinforcedOreCost, reinforcedOrePerCycle,
 } from './colony.ts'
-import type { Colony, ColonyAction, ColonyOutcome } from './colony.ts'
-import { openColonySave, readColony, saveAction } from './colony-save.ts'
+import type { Colony, ColonyAction, ColonyOutcome, TerrainLookup } from './colony.ts'
+import { importColony, readColony, readLegacyColony, saveAction } from './colony-save.ts'
+import type { ColonySnapshot } from './game-api.ts'
 import type { Axial } from './hex.ts'
 
 const statusMessages: Record<Exclude<ColonyOutcome, 'built' | 'harvested' | 'refining' | 'collected'>, string> = {
@@ -23,7 +24,9 @@ function setText(node: HTMLElement, value: string): void {
   if (node.textContent !== value) node.textContent = value
 }
 
-export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: Colony) => void) {
+export function connectColonyPanel(
+  panel: HTMLElement, seed: number, terrain: TerrainLookup, drawBuildings: (colony: Colony) => void,
+) {
   const ore = panel.querySelector<HTMLOutputElement>('#ore-stock')!
   const alloy = panel.querySelector<HTMLOutputElement>('#alloy-stock')!
   const detail = panel.querySelector<HTMLElement>('#colony-detail')!
@@ -32,14 +35,17 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
   const reinforcedOption = panel.querySelector<HTMLElement>('#reinforced-option')!
   const reinforcedDetail = panel.querySelector<HTMLElement>('#reinforced-detail')!
   const reinforcedButton = panel.querySelector<HTMLButtonElement>('#reinforced-action')!
+  const importButton = panel.querySelector<HTMLButtonElement>('#import-colony')!
   const feedback = panel.querySelector<HTMLElement>('#colony-feedback')!
   const format = new Intl.NumberFormat('fr-FR')
-  const database = openColonySave()
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('jeu-sf-life-colony') : undefined
   let colony: Colony | undefined
   let selected: Axial | undefined
   let primaryAction: ColonyAction['kind'] | undefined
   let pending = false
+  let revision = -1
+  let clockOffset = 0
+  let legacy: unknown
 
   function setPrimary(label: string, kind?: ColonyAction['kind']): void {
     setText(button, label)
@@ -49,11 +55,14 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
 
   function render(): void {
     if (!colony) return
+    importButton.hidden = !legacy || revision !== 0
+    importButton.disabled = pending
     setText(ore, format.format(colony.ore))
     setText(alloy, format.format(colony.alloy))
+    const now = performance.now() + clockOffset
     const refinery = selected && refineryAt(colony, selected)
     const extractor = selected && extractorAt(colony, selected)
-    const building = selected && buildingFor(selected)
+    const building = selected && buildingFor(selected, terrain)
     collect.hidden = !refinery
     reinforcedOption.hidden = building !== 'extractor' || Boolean(extractor)
 
@@ -66,7 +75,7 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     if (refinery) {
       const secondsLeft = refinery.readyAt === undefined
         ? undefined
-        : Math.max(0, Math.ceil((refinery.readyAt - Date.now()) / 1000))
+        : Math.max(0, Math.ceil((refinery.readyAt - now) / 1000))
       const ready = secondsLeft === 0
       collect.disabled = pending || !ready
       setPrimary(`Raffiner · ${recipeOre} minerais`,
@@ -83,14 +92,14 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     }
 
     if (extractor) {
-      const amount = availableOre(extractor, Date.now())
+      const amount = availableOre(extractor, now)
       const name = extractor.reinforced ? 'Extracteur renforcé' : 'Extracteur'
       setText(detail, `${name} · ${amount} / ${extractorCapacity} en réserve.`)
       setPrimary('Récolter le minerai', amount > 0 ? 'harvest' : undefined)
       return
     }
 
-    const block = constructionBlock(colony, selected)
+    const block = constructionBlock(colony, selected, undefined, terrain)
     setText(detail, block ? statusMessages[block]
       : building === 'refinery'
         ? `Raffinerie · ${recipeOre} minerais → 1 alliage en ${refiningTimeMs / 1000} s.`
@@ -100,7 +109,7 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     setPrimary(label, block ? undefined : 'build')
 
     if (building === 'extractor') {
-      const reinforcedBlock = constructionBlock(colony, selected, 'reinforced-extractor')
+      const reinforcedBlock = constructionBlock(colony, selected, 'reinforced-extractor', terrain)
       const cost = `${reinforcedOreCost} minerais + ${reinforcedAlloyCost} alliages`
       const production = `${reinforcedOrePerCycle} minerais toutes les ${productionIntervalMs / 1000} s`
       const explanation = reinforcedBlock ? ` ${statusMessages[reinforcedBlock]}` : ''
@@ -109,24 +118,32 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     }
   }
 
-  function show(next: Colony): void {
-    colony = next
-    drawBuildings(next)
+  function show(snapshot: ColonySnapshot): void {
+    if (snapshot.revision < revision) return
+    clockOffset = snapshot.serverTime - performance.now()
+    if (!colony || snapshot.revision !== revision) {
+      colony = snapshot.colony
+      revision = snapshot.revision
+      drawBuildings(colony)
+    }
     render()
   }
 
   async function refresh(): Promise<void> {
     try {
-      show(await readColony(await database))
+      show(await readColony())
     } catch (error) {
       console.error(error)
-      colony = undefined
+      if (colony) {
+        setText(feedback, 'Le serveur est indisponible. Réessayez dans un instant.')
+        return
+      }
       ore.textContent = '—'
       alloy.textContent = '—'
       setPrimary('Construire')
       collect.hidden = true
       reinforcedOption.hidden = true
-      setText(detail, 'Sauvegarde locale indisponible. Rechargez la page pour réessayer.')
+      setText(detail, 'Sauvegarde SQLite indisponible. Rechargez la page pour réessayer.')
     }
   }
 
@@ -136,12 +153,12 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
     pending = true
     render()
     try {
-      const result = await saveAction(await database, action)
-      show(result.colony)
+      const result = await saveAction(action)
+      show(result)
       const { outcome, amount } = result
       if (outcome === 'built') {
         const name = action.kind === 'build-reinforced' ? 'Extracteur renforcé construit'
-          : buildingFor(action.cell) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
+          : buildingFor(action.cell, terrain) === 'refinery' ? 'Raffinerie construite' : 'Extracteur construit'
         feedback.textContent = `${name} sur la case (${action.cell.q}, ${action.cell.r}).`
       } else if (outcome === 'harvested') {
         feedback.textContent = amount === 1 ? '1 minerai ajouté au stock.' : `${amount} minerais ajoutés au stock.`
@@ -167,6 +184,22 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
   })
   collect.addEventListener('click', () => { void run('collect') })
   reinforcedButton.addEventListener('click', () => { void run('build-reinforced') })
+  importButton.addEventListener('click', async () => {
+    if (!legacy || pending || revision !== 0) return
+    pending = true
+    render()
+    try {
+      show(await importColony(seed, legacy))
+      setText(feedback, 'Sauvegarde du navigateur importée dans SQLite.')
+      channel?.postMessage('updated')
+    } catch (error) {
+      await refresh()
+      setText(feedback, error instanceof Error ? error.message : 'Impossible d’importer la sauvegarde.')
+    } finally {
+      pending = false
+      render()
+    }
+  })
   channel?.addEventListener('message', () => { void refresh() })
   window.addEventListener('focus', () => { void refresh() })
   // Production is calculated from timestamps, so this timer only refreshes the display.
@@ -175,6 +208,10 @@ export function connectColonyPanel(panel: HTMLElement, drawBuildings: (colony: C
   }, 250)
 
   void refresh()
+  void readLegacyColony(seed).then((saved) => {
+    legacy = saved
+    render()
+  }).catch((error: unknown) => console.warn('Sauvegarde du navigateur indisponible.', error))
   return (cell?: Axial) => {
     selected = cell
     feedback.textContent = ''
