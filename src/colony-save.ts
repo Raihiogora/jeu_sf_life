@@ -15,8 +15,8 @@ function restoreColony(stored: StoredColony | undefined): Colony {
 
 export function openColonySave(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    // Version 1 clients cannot write after the upgrade and lose the new colony fields.
-    const request = indexedDB.open(databaseName, 2)
+    // Older clients must not harvest reinforced extractors at the old production rate.
+    const request = indexedDB.open(databaseName, 3)
     let blocked = false
     request.onupgradeneeded = (event) => {
       if (event.oldVersion === 0) request.result.createObjectStore(storeName)

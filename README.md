@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **v0.3** — Carte hexagonale interactive avec extraction de minerai, raffinage en alliage et sauvegarde locale.
+> **v0.4** — Carte hexagonale interactive avec extraction, raffinage et construction d’un extracteur renforcé.
 
 ## Vision
 
@@ -60,6 +60,10 @@ Le stock initial est de 20 minerais. Un extracteur coûte 10 minerais et en prod
 
 Construire une raffinerie sur une case **Plaine** libre, par exemple `(q = -3, r = 0)`, pour 15 minerais. Sélectionner la raffinerie, puis utiliser **Raffiner** pour transformer 5 minerais en 1 alliage. Après 10 secondes, utiliser **Récupérer l’alliage** pour l’ajouter au stock. Un lot lancé reste disponible après rechargement, même si sa transformation se termine pendant la fermeture du jeu.
 
+## Construire l’extracteur renforcé
+
+Produire et récupérer deux alliages à la raffinerie. Sélectionner ensuite une case **Roche** libre, par exemple `(q = -4, r = -5)` si l’extracteur de base occupe `(-5, -4)`. Construire l’extracteur renforcé pour **10 minerais et 2 alliages**. Il produit **2 minerais toutes les 5 secondes** et stocke jusqu’à 20 minerais avant récolte.
+
 ## Tester et compiler
 
 ```sh
@@ -68,7 +72,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production, de récolte et de raffinage. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
+`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain, ainsi que les règles de construction, de production, de récolte, de raffinage et de production de l’extracteur renforcé. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
 
 ## Carte v0.1
 
