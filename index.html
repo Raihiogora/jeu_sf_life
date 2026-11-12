@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101923" />
+    <title>Carte du terrain · Jeu SF Life</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <div>
+          <p class="brand">Jeu SF Life <span>v0.1</span></p>
+          <h1>Carte du terrain</h1>
+        </div>
+        <div class="map-data">
+          <span id="cell-count"></span>
+          <span>Graine <strong id="seed"></strong></span>
+        </div>
+      </header>
+      <div class="workspace">
+        <section class="viewport" aria-label="Exploration de la carte">
+          <div id="map" tabindex="0" role="region" aria-label="Carte interactive" aria-describedby="map-help"></div>
+          <div id="map-message" role="status">Chargement de la carte…</div>
+          <div class="controls" role="group" aria-label="Commandes de la carte">
+            <button id="zoom-out" type="button" aria-label="Zoom arrière" disabled>−</button>
+            <output id="zoom-level" aria-label="Niveau de zoom" aria-live="off">100 %</output>
+            <button id="zoom-in" type="button" aria-label="Zoom avant" disabled>+</button>
+            <button id="reset" type="button" disabled>Recentrer</button>
+          </div>
+        </section>
+        <aside class="sidebar" aria-label="Informations sur la carte">
+          <section>
+            <h2>Case sélectionnée</h2>
+            <div id="selection" aria-live="polite">
+              <p id="terrain-name">Aucune case</p>
+              <dl class="coordinates">
+                <div><dt>q</dt><dd id="coord-q">—</dd></div>
+                <div><dt>r</dt><dd id="coord-r">—</dd></div>
+              </dl>
+            </div>
+          </section>
+          <section>
+            <h2>Terrains</h2>
+            <ul id="legend"></ul>
+          </section>
+        </aside>
+      </div>
+      <p id="map-help">Glisser pour déplacer la carte, molette pour zoomer, clic ou toucher pour sélectionner. Au clavier, utiliser les flèches pour se déplacer et Entrée pour sélectionner la case au centre.</p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

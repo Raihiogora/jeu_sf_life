@@ -2,7 +2,7 @@
 
 Jeu solo de science-fiction, d'exploration et de construction, conçu pour le navigateur.
 
-> **Statut : phase de conception.** Ce dépôt documente les besoins exprimés et les pistes de réalisation ; les propositions techniques et mécaniques restent à valider.
+> **v0.1** — Prototype de carte hexagonale interactive dans le navigateur.
 
 ## Vision
 
@@ -31,6 +31,36 @@ Le jeu associe :
 4. Séparer simulation, données et rendu graphique.
 5. Avancer par petits prototypes jouables.
 
-## Première cible
+## Lancer le prototype
 
-Une carte planétaire hexagonale affichée dans le navigateur, navigable et reproductible, puis la construction de quelques bâtiments et leur sauvegarde.
+Prérequis : Node.js 22 (22.12 ou supérieur) ou Node.js 24 et versions suivantes, npm et un navigateur avec WebGL.
+
+```sh
+git clone https://github.com/Raihiogora/jeu_sf_life.git
+cd jeu_sf_life
+npm ci
+npm run dev
+```
+
+Ouvrir l’adresse indiquée par Vite, généralement `http://localhost:5173`.
+
+- **Déplacer** : faire glisser la carte à la souris ou au doigt. Au clavier, atteindre la carte avec Tab, puis utiliser les flèches.
+- **Zoomer** : utiliser la molette autour du pointeur ou les boutons − et +.
+- **Sélectionner** : cliquer ou toucher une case. Au clavier, appuyer sur Entrée pour sélectionner la case au centre.
+- **Recentrer** : revenir à l’origine et au zoom initial.
+
+## Tester et compiler
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+`npm test` vérifie les projections, l’arrondi, la distance, la géométrie hexagonale et la reproductibilité du terrain. La compilation vérifie le TypeScript et produit les fichiers statiques dans `dist/`. `npm run preview` sert cette version localement.
+
+## Carte v0.1
+
+La carte est une région plane de rayon 16, soit 817 hexagones à pointes verticales. Une case est identifiée par ses coordonnées axiales `(q, r)`, avec la coordonnée cubique implicite `s = -q - r`. Le terrain est calculé à partir de la graine 22041 et des coordonnées. Son calcul est indépendant de PixiJS et de l’ordre de visite.
+
+La géométrie se trouve dans `src/hex.ts`, la génération du terrain dans `src/terrain.ts`, et le rendu et les commandes dans `src/main.ts`.
