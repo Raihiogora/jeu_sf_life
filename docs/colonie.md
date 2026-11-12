@@ -25,4 +25,4 @@ Il produit deux minerais par cycle de cinq secondes, avec une réserve de 20 min
 
 Le serveur enregistre automatiquement les actions confirmées dans SQLite. Il conserve les stocks, les bâtiments, les cycles des extracteurs et les lots de raffinage. La production utilise l’heure du serveur. Un lot de raffinage peut être récupéré après arrêt et redémarrage du serveur.
 
-L’ancienne sauvegarde IndexedDB peut être importée depuis le panneau **Colonie** tant que le fichier SQLite contient une partie vierge. L’import reprend aussi les lots de raffinage en cours. Voir le [fonctionnement du serveur et de l’import](backend.md).
+Le menu permet de créer ou reprendre une planète. Le bouton **Quitter la planète** revient à ce menu. L’ancienne sauvegarde IndexedDB peut être importée depuis le menu ou depuis une planète d’origine vierge. L’import reprend aussi les lots de raffinage en cours. Voir le [fonctionnement du serveur et de l’import](backend.md).

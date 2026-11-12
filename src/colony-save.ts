@@ -1,5 +1,5 @@
 import type { ColonyAction } from './colony.ts'
-import type { ActionResponse, ColonySnapshot, SurfaceMap } from './game-api.ts'
+import type { ActionResponse, ColonySnapshot, PlanetSummary, SurfaceMap } from './game-api.ts'
 
 async function decode<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -9,31 +9,41 @@ async function decode<T>(response: Response): Promise<T> {
   return await response.json() as T
 }
 
-export async function loadSurface(): Promise<SurfaceMap> {
-  return decode(await fetch('/api/map'))
+export async function listPlanets(): Promise<PlanetSummary[]> {
+  return decode(await fetch('/api/planets'))
 }
 
-export async function readColony(): Promise<ColonySnapshot> {
-  return decode(await fetch('/api/colony'))
+export async function createPlanet(name: string, legacy?: { seed: number; colony: unknown }): Promise<PlanetSummary> {
+  return decode(await post('/api/planets', { name, legacy }))
 }
 
-function post(path: string, data: unknown): Promise<Response> {
+export async function loadSurface(id: number): Promise<SurfaceMap> {
+  return decode(await fetch(`/api/planets/${id}/map`))
+}
+
+export async function readColony(id: number): Promise<ColonySnapshot> {
+  return decode(await fetch(`/api/planets/${id}/colony`))
+}
+
+function post(path: string, data: unknown, keepalive = false): Promise<Response> {
   return fetch(path, {
     method: 'POST',
+    keepalive,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   })
 }
 
-export async function saveAction(action: ColonyAction): Promise<ActionResponse> {
+export async function saveAction(id: number, action: ColonyAction): Promise<ActionResponse> {
   const command = { id: crypto.randomUUID(), action }
   // The server remembers the command, so a lost response can be retried with the same ID.
-  const response = await post('/api/actions', command).catch(() => post('/api/actions', command))
+  const path = `/api/planets/${id}/actions`
+  const response = await post(path, command, true).catch(() => post(path, command, true))
   return decode(response)
 }
 
-export async function importColony(seed: number, colony: unknown): Promise<ColonySnapshot> {
-  return decode(await post('/api/import', { seed, colony }))
+export async function importColony(id: number, seed: number, colony: unknown): Promise<ColonySnapshot> {
+  return decode(await post(`/api/planets/${id}/import`, { seed, colony }))
 }
 
 export function readLegacyColony(seed: number): Promise<unknown> {

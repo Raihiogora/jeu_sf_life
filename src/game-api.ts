@@ -7,16 +7,23 @@ export interface MapCell extends Axial {
   detail: number
 }
 
-export interface SurfaceMap {
+export interface PlanetSummary {
+  id: number
+  name: string
   seed: number
   radius: number
   generatorVersion: number
+  savedAt: number
+}
+
+export interface SurfaceMap extends PlanetSummary {
   cells: MapCell[]
 }
 
 export interface ColonySnapshot {
   colony: Colony
   revision: number
+  savedAt: number
   serverTime: number
 }
 

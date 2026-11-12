@@ -26,6 +26,7 @@
 - [x] Sauvegarde SQLite, chargement et import de la colonie locale.
 - [x] Génération de la carte par le serveur Node.js et transmission au navigateur.
 - [x] Tests des règles et du parcours de sauvegarde via l’API.
+- [x] Menu de création et de reprise, retour au menu et copies de secours périodiques.
 
 **Livrable :** une petite colonie persistante.
 

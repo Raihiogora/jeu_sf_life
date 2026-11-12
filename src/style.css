@@ -68,3 +68,29 @@ dd { margin: 0; }
   .sidebar section:last-child { grid-column: 1 / -1; }
   #legend { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); }
 }
+
+.planet-menu-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 16px; max-width: 920px; }
+.planet-card { padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border); border-radius: 12px; background: #16222e; }
+.planet-card h2 { color: #e6eef1; font-size: 1.15rem; letter-spacing: 0; text-transform: none; margin-bottom: 16px; }
+.planet-card form { display: grid; gap: 10px; }
+.planet-card label, #planet-empty, #planet-feedback { color: var(--muted); font-size: .875rem; }
+.planet-card input { width: 100%; padding: 9px 12px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: #101923; }
+.planet-card input:focus-visible, .planet-link:focus-visible, #quit-planet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#create-planet { background: #a1ddcd; color: #13232a; font-weight: 650; justify-self: start; }
+#create-planet:hover:enabled { background: #c2f1e4; }
+#planet-empty, #planet-list { margin: 0; }
+#planet-list { display: grid; gap: 8px; list-style: none; padding: 0; }
+.planet-link { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; color: inherit; text-decoration: none; border: 1px solid var(--border); border-radius: 6px; background: #101923; }
+.planet-link:hover { border-color: var(--accent); }
+.planet-link strong, #planet-heading { overflow-wrap: anywhere; }
+.planet-link time { font-size: .8rem; color: var(--muted); }
+#restore-legacy { margin-top: 12px; border: 1px solid var(--border); }
+.planet-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+#save-indicator { font-size: .8rem; color: var(--accent); }
+#quit-planet { border: 1px solid var(--border); border-radius: 6px; color: #e6eef1; padding: 8px 12px; font-size: .875rem; text-decoration: none; }
+#quit-planet:hover { background: #263a47; }
+#quit-planet[aria-disabled="true"] { opacity: .55; cursor: wait; }
+
+@media (max-width: 680px) {
+  .planet-menu-grid { grid-template-columns: 1fr; }
+}
